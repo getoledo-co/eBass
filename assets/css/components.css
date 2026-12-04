@@ -163,6 +163,7 @@ button { font: inherit; cursor: pointer; }
 
 /* toolbar switch: latched state carried by aria-pressed */
 .tool-switch {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -173,10 +174,102 @@ button { font: inherit; cursor: pointer; }
   color: var(--text-mute);
   background: transparent;
   border: var(--border-width) solid var(--line);
-  transition: color var(--t-fast), border-color var(--t-fast), background-color var(--t-fast);
+  transition:
+    color var(--t-fast),
+    border-color var(--t-fast),
+    background-color var(--t-fast),
+    transform var(--t-fast);
 }
 .tool-switch:hover { color: var(--text); border-color: var(--border-strong); }
+/* press feedback: the icon dips, the plate does not grow */
+.tool-switch:hover i { transform: translateY(-1px); }
+.tool-switch:active i { transform: translateY(0) scale(0.88); }
+.tool-switch i { transition: transform var(--t-fast); }
 .tool-switch[aria-pressed="true"] { color: var(--primary); border-color: var(--primary); background: var(--primary-dim); }
+
+/* ---- tooltip: attr(data-tip) -----------------------------------------
+   The label rides a pseudo element, so no markup and no JS. It fades and
+   slides up from the button, pointing at it with a small hard caret. */
+
+[data-tip] { position: relative; }
+
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 7px);
+  left: 50%;
+  z-index: 60;
+  padding: 4px 7px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--primary-ink);
+  background: var(--primary);
+  border: var(--border-width) solid var(--primary);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 3px) scale(0.96);
+  transform-origin: bottom center;
+  transition:
+    opacity var(--t-fast),
+    transform var(--t-base);
+}
+/* the group is flush right, so the outermost buttons would push their label
+   past the panel edge: those two anchor inward instead of centering */
+#trackToolbar .tool-switch:first-child::after,
+#trackToolbar .tool-switch:first-child::before { left: 0; transform: translate(0, 3px) scale(0.96); }
+#trackToolbar .tool-switch:last-child::after,
+#trackToolbar .tool-switch:last-child::before { left: auto; right: 0; transform: translate(0, 3px) scale(0.96); }
+
+#trackToolbar .tool-switch:first-child:hover::after,
+#trackToolbar .tool-switch:first-child:hover::before,
+#trackToolbar .tool-switch:first-child:focus-visible::after,
+#trackToolbar .tool-switch:first-child:focus-visible::before,
+#trackToolbar .tool-switch:last-child:hover::after,
+#trackToolbar .tool-switch:last-child:hover::before,
+#trackToolbar .tool-switch:last-child:focus-visible::after,
+#trackToolbar .tool-switch:last-child:focus-visible::before { transform: translate(0, 0) scale(1); }
+
+/* the caret: a small triangle sharing the tooltip color */
+[data-tip]::before {
+  content: "";
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 50%;
+  z-index: 61;
+  width: 5px;
+  height: 5px;
+  background: var(--primary);
+  transform: translate(-50%, 3px) rotate(45deg);
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    opacity var(--t-fast),
+    transform var(--t-base);
+}
+
+/* hover and keyboard focus both reveal it: icon-only buttons must name
+   themselves for pointer and keyboard users alike */
+[data-tip]:hover::after,
+[data-tip]:hover::before,
+[data-tip]:focus-visible::after,
+[data-tip]:focus-visible::before {
+  opacity: 1;
+}
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after { transform: translate(-50%, 0) scale(1); }
+[data-tip]:hover::before,
+[data-tip]:focus-visible::before { transform: translate(-50%, 0) rotate(45deg); }
+
+/* the tooltip must not animate for reduced-motion users */
+@media (prefers-reduced-motion: reduce) {
+  [data-tip]::after,
+  [data-tip]::before { transition: none; }
+  .tool-switch:hover i,
+  .tool-switch:active i { transform: none; }
+}
 
 /* ---- layout helpers used by the plates in app.css -------------------- */
 
