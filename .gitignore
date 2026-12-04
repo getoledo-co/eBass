@@ -1,0 +1,21 @@
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# editor
+.vscode/
+.idea/
+
+# never commit secrets or dumps
+.env
+.env.*
+*.env
+repomix-output.xml
+
+# deps (the project ships none, but a stray install must not land)
+node_modules/
+
+# logs and temp
+*.log
+.tmp/

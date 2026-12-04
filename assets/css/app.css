@@ -1,0 +1,520 @@
+/* app: page layout and the parts that belong to this page only.
+   two modes: empty (quiet, one input and one action) and loaded (dense). */
+
+/* ---- progress strip -------------------------------------------------- */
+/* fixed on the top edge, hidden until a task owns it: reads as a VU meter */
+
+.zb-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4500;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0 0 5px;
+  background: var(--plate);
+  border-bottom: var(--border-width) solid var(--line);
+  transform: translateY(-100%);
+  transition: transform var(--t-base);
+}
+.zb-progress.is-active { transform: translateY(0); }
+.zb-progress-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 6px var(--space-4) 0;
+}
+.zb-progress-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.zb-progress-info {
+  margin-left: auto;
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.zb-progress-track {
+  position: relative;
+  height: 4px;
+  margin: 0 var(--space-4);
+  background: var(--line);
+  overflow: hidden;
+}
+.zb-progress-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--primary);
+  transition: width var(--t-base);
+}
+/* download runs use the warning color, so a run is identifiable at a glance */
+.zb-progress[data-kind="download"] .zb-progress-label,
+.zb-progress[data-kind="download"] .zb-progress-fill { color: var(--warn); background-color: var(--warn); }
+.zb-progress[data-kind="download"] .zb-progress-label { background-color: transparent; }
+/* the moving sweep keeps a stalled percentage readable as "still working" */
+.zb-progress-sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(77, 255, 176, 0.35), transparent);
+  animation: zb-sweep 1.6s linear infinite;
+}
+@keyframes zb-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(350%); }
+}
+
+/* ---- header ---------------------------------------------------------- */
+/* a console faceplate: brand block on the left, state readouts on the right */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-3);
+  margin-bottom: var(--space-4);
+  border-bottom: var(--border-width-bold) solid var(--line-2);
+}
+.app-header h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: lowercase;
+  color: var(--text);
+  line-height: 1;
+}
+/* the accent only marks the live element of the faceplate */
+.app-header h1::before {
+  content: "";
+  width: 8px;
+  height: 22px;
+  background: var(--primary);
+}
+.app-header p {
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  color: var(--text-mute);
+}
+.app-header .header-plate {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* power switch for admin mode: a small hard plate, never a primary button */
+#btnAdminToggle {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+  background: transparent;
+  border: var(--border-width) solid var(--line-2);
+}
+#btnAdminToggle:hover { color: var(--admin-text); border-color: var(--admin); }
+
+/* ---- layout: three zones ---------------------------------------------
+   source (load the playlist) | results (the actual work) | settings
+   the results zone is the widest and sits second, so the eye lands on the
+   generate button without leaving the top of the page. */
+
+main.layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 280px;
+  grid-template-areas: "source results settings";
+  gap: var(--space-3);
+  align-items: start;
+}
+.col-source,
+.col-controls,
+.col-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.col-source { grid-area: source; }
+.col-results { grid-area: results; }
+.col-controls { grid-area: settings; }
+
+/* results card takes the available column height, list scrolls inside it */
+main.layout.stretch-results .col-results { height: 100%; }
+main.layout.stretch-results #resCard { height: var(--card-h, auto); }
+
+/* ---- source zone: url + load ----------------------------------------- */
+
+#url { font-size: var(--text-sm); padding: 11px 10px; }
+/* the clear button is injected next to the input by extractor.js */
+.url-row { display: flex; align-items: stretch; gap: var(--space-2); margin-bottom: var(--space-2); }
+.url-row input[type="url"] { flex: 1; width: auto; min-width: 0; margin: 0; }
+.btn-url-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  min-width: 38px;
+  padding: 0;
+  font-size: 0.9rem;
+  color: var(--text-mute);
+  background: transparent;
+  border: var(--border-width) solid var(--border-strong);
+  transition: color var(--t-fast), border-color var(--t-fast), background-color var(--t-fast);
+}
+.btn-url-clear:hover { color: var(--err); border-color: var(--err); }
+
+#btnLoad { margin-top: var(--space-2); margin-bottom: var(--space-2); }
+#manualBox { margin-top: var(--space-2); }
+#manualBox textarea { height: 72px; margin-bottom: var(--space-2); }
+#manualBox .btn-sec { width: 100%; margin-bottom: var(--space-2); }
+#manualBox .btn-sec:last-child { margin-bottom: 0; }
+
+/* ---- results zone ---------------------------------------------------- */
+
+#resCard { padding: 0; overflow: hidden; border-color: var(--line-2); }
+
+/* readout row: playlist name, live status, selection counter */
+.header-res {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--border-width) solid var(--line);
+  min-height: 44px;
+}
+.header-res strong {
+  max-width: 45%;
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#status {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* quota warning: the run is alive but slower, so it reads as attention, not error */
+#status[data-warn="1"] { color: var(--warn); }
+#selCount {
+  margin-left: auto;
+  padding: 2px 8px;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--primary);
+  border: var(--border-width) solid var(--primary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* filter field + selection switches share one row */
+.res-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border-width) solid var(--line);
+}
+#busca { flex: 1; width: auto; margin: 0; }
+#trackToolbar { display: flex; gap: var(--space-1); flex-shrink: 0; }
+#trackToolbar[hidden] { display: none; }
+/* toggle targets, addressed the same way extractor.js finds them */
+[aria-controls="manualBox"][aria-expanded="true"],
+[aria-controls="consoleBody"][aria-expanded="true"] { color: var(--primary); border-color: var(--primary); }
+
+/* ---- the list -------------------------------------------------------- */
+
+#lista.track-list {
+  list-style: none;
+  flex: 1;
+  min-height: 200px;
+  max-height: 56vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+main.layout.stretch-results #lista.track-list { max-height: none; }
+
+/* one row = one track. state is carried by a left edge, not by a fill */
+.track-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px var(--space-3) 7px var(--space-4);
+  border-bottom: var(--border-width) solid var(--line);
+  cursor: pointer;
+  transition: background-color var(--t-fast);
+}
+/* hard left edge: silent when unchecked, accent when selected */
+.track-item::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: transparent;
+}
+.track-item:hover { background: var(--card-bg-2); }
+.track-item.selected { background: rgba(77, 255, 176, 0.04); }
+.track-item.selected::before { background: var(--primary); }
+.track-item.empty {
+  flex: 0 0 auto;
+  justify-content: center;
+  width: 100%;
+  padding: var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-mute);
+  border-bottom: 0;
+  cursor: default;
+}
+.track-item.empty:hover { background: none; }
+
+.num {
+  width: 26px;
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--text-mute);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.track-item .info { flex: 1; max-width: 100%; overflow: hidden; }
+.track-item .title {
+  font-size: var(--text-sm);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.track-item .artist {
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* resolved video detail: a technical readout under the track */
+.yt-meta {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+  font-size: 0.66rem;
+  color: var(--text-mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yt-meta-key {
+  margin-right: 3px;
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--border-strong);
+}
+.badges-container { display: flex; align-items: center; gap: var(--space-1); flex-shrink: 0; }
+
+/* owned rows: the title recedes, the row keeps its contrast */
+.track-item.owned { cursor: default; }
+.track-item.owned .title { color: var(--text-mute); }
+
+/* ghost rows: static blocks, no shimmer (the page must not pulse) */
+.track-item.skeleton { cursor: default; }
+.track-item.skeleton:hover { background: none; }
+.skeleton-box, .skeleton-bar { display: block; background: var(--line); }
+.skeleton-box { flex-shrink: 0; border: var(--border-width) solid var(--line); }
+.skeleton-bar { border: 0; height: 7px; }
+.skeleton-check { width: var(--check-size); height: var(--check-size); }
+.skeleton-title { width: 55%; margin-bottom: 6px; }
+.skeleton-artist { width: 30%; height: 5px; }
+.skeleton-badge { width: 54px; height: 22px; }
+
+/* ---- results footer: the action bar ---------------------------------- */
+
+.res-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width) solid var(--line);
+  background: var(--card-bg-2);
+}
+#btnYt { margin-top: var(--space-1); }
+.dl-row { display: flex; gap: var(--space-2); }
+.dl-row #btnDl { flex: 1; }
+.dl-row #btnDlFolder { flex: 0 0 auto; }
+#dlFolderInfo {
+  margin-top: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- settings zone --------------------------------------------------- */
+
+/* sub-group label inside the admin / tools plate */
+.admin-subtitle,
+.tools-subtitle {
+  margin: var(--space-3) 0 var(--space-2);
+  padding-top: var(--space-2);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--label);
+  border-top: var(--border-width) solid var(--line);
+}
+.admin-subtitle:first-of-type,
+.tools-subtitle:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
+
+.admin-card { border-color: var(--admin); }
+.admin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 1px 6px;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--admin-text);
+  border: var(--border-width) solid var(--admin);
+  background: var(--admin-soft);
+}
+.admin-card .row { margin-bottom: var(--space-2); }
+.admin-card textarea#cfgSuffix { height: 58px; }
+.admin-card .yt-music-toggle { margin-top: var(--space-2); }
+
+/* export buttons get their own tighter grid: five labels, one block */
+.tools-card .export-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: var(--space-2);
+}
+.tools-card .export-row .btn-sec { width: 100%; text-align: left; justify-content: flex-start; }
+
+/* ---- agent plate ----------------------------------------------------- */
+
+.agent-card .list-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+.agent-card .list-header .section-title { font-size: 0.68rem; letter-spacing: 0.16em; white-space: nowrap; }
+.agent-head-right { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.agent-status {
+  padding: 1px 7px;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-mute);
+  border: var(--border-width) solid var(--line-2);
+}
+/* online is a lit indicator: accent fill, not a colored word */
+.agent-status.is-online { color: var(--primary-ink); background: var(--primary); border-color: var(--primary); }
+.agent-card.is-unsupported { opacity: 0.6; }
+.agent-card.is-unsupported .help-text { color: var(--warn); }
+#agentBody { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); }
+#agentBody[hidden] { display: none; }
+#agentHelp { color: var(--text-dim); }
+
+/* ---- console (debug log) -------------------------------------------- */
+
+#consolePlate.card { margin-top: var(--space-3); padding: 0; }
+#consolePlate .plate-head {
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border-width) solid var(--line);
+}
+/* toggleBox() writes display:block inline, so the flex layout would be lost:
+   restore it here without touching the inline display value */
+#consoleBody { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+#consoleBody[hidden] { display: none; }
+#consoleBody .row { margin-bottom: 0; }
+#consolePlate .plate-head .link-btn { width: auto; border-bottom: 0; padding: 2px 0; }
+#consoleBody { padding: var(--space-3) var(--space-4); }
+#consoleBody[hidden] { display: none; }
+#debugLog {
+  height: 120px;
+  margin-bottom: var(--space-2);
+  font-size: 0.66rem;
+  line-height: 1.55;
+  color: var(--text-dim);
+  background: var(--plate);
+  border-color: var(--line);
+  resize: vertical;
+}
+/* the divider that used to separate the console is gone; keep the rule
+   for any page that still renders it */
+.divider { border: 0; border-top: var(--border-width) solid var(--line); margin: var(--space-3) 0; }
+
+/* ---- responsive ------------------------------------------------------ */
+
+/* 2 columns: results keeps the width, settings drop under the source */
+@media (max-width: 1180px) {
+  main.layout {
+    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-areas:
+      "source results"
+      "settings results";
+    align-items: start;
+  }
+  .col-controls { grid-area: settings; }
+  main.layout.stretch-results .col-results { height: auto; }
+  main.layout.stretch-results #resCard { height: auto; }
+  main.layout.stretch-results #lista.track-list { max-height: 56vh; }
+}
+
+/* stack: source, then results (the work), then settings */
+@media (max-width: 860px) {
+  main.layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "source"
+      "results"
+      "settings";
+  }
+  .app-header { flex-wrap: wrap; }
+  .app-header p { width: 100%; order: 3; }
+  .app-header .header-plate { order: 2; }
+}
+
+@media (max-width: 560px) {
+  body { padding: var(--space-3) var(--space-3) calc(var(--space-5) + env(safe-area-inset-bottom, 0px)); }
+  .app-header h1 { font-size: 1.3rem; letter-spacing: 0.12em; }
+  .header-res { flex-wrap: wrap; gap: var(--space-2); }
+  .header-res strong { max-width: 100%; }
+  #selCount { margin-left: 0; }
+  .res-tools { flex-wrap: wrap; }
+  #trackToolbar { width: 100%; }
+  .track-item { gap: var(--space-1); padding: 7px var(--space-2) 7px var(--space-3); }
+  .yt-meta { display: none; }
+  .badges-container { gap: 2px; }
+  .tools-card .export-row { grid-template-columns: 1fr; }
+  .custom-modal-actions { grid-template-columns: 1fr; }
+}
+
+
+

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#070908">
+  <meta name="description" content="get youtube links for every track in a spotify playlist.">
+  <meta property="og:title" content="eBass">
+  <meta property="og:description" content="get youtube links for every track in a spotify playlist.">
+  <meta property="og:type" content="website">
+  <title>eBass</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23070908'/%3E%3Crect x='14' y='30' width='10' height='40' fill='%234dffb0'/%3E%3Crect x='30' y='20' width='10' height='60' fill='%234dffb0'/%3E%3Crect x='46' y='36' width='10' height='28' fill='%234dffb0'/%3E%3Crect x='62' y='24' width='10' height='52' fill='%234dffb0'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/main.css">
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/blueimp-md5/2.19.0/js/md5.min.js"></script>
+</head>
+<body>
+
+  <!-- progress strip: pinned to the top edge, revealed only while a task runs -->
+  <div id="zbProgress" class="zb-progress" data-kind="" aria-hidden="true">
+    <div class="zb-progress-row">
+      <span class="zb-progress-label" id="zbProgressLabel"></span>
+      <span class="zb-progress-info" id="zbProgressInfo" aria-live="polite"></span>
+    </div>
+    <div class="zb-progress-track" id="zbProgressTrack" role="progressbar" aria-label="task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <span class="zb-progress-fill" id="zbProgressFill"></span>
+      <span class="zb-progress-sweep" aria-hidden="true"></span>
+    </div>
+  </div>
+
+  <a class="skip-link" href="#main">skip to content</a>
+
+  <header class="app-header">
+    <h1>ebass</h1>
+    <p>spotify playlist in, youtube links out</p>
+    <div class="header-plate">
+      <button id="btnAdminToggle" onclick="toggleAdminMode()"><i class="ph ph-lock" aria-hidden="true"></i> admin</button>
+    </div>
+  </header>
+
+  <main class="layout stretch-results" id="main">
+
+    <!-- zone 1: the source. one field, one action -->
+    <div class="col-source">
+      <section class="card">
+        <div class="plate-head"><h2>source</h2></div>
+        <label class="field-label" for="url">spotify playlist link</label>
+        <input type="url" id="url" aria-label="spotify playlist link" placeholder="https://open.spotify.com/playlist/..." oninput="salvarUrlPlaylist()" />
+        <button type="button" id="btnLoad" class="btn-primary" onclick="extrair()"><i class="ph ph-play" aria-hidden="true"></i> load playlist</button>
+
+        <button type="button" class="link-btn" onclick="toggleBox('manualBox')" aria-expanded="false" aria-controls="manualBox"><i class="ph ph-wrench" aria-hidden="true"></i> manual mode</button>
+        <div id="manualBox">
+          <button class="btn-sec" onclick="abrirFonte()">1. open raw data</button>
+          <textarea id="htmlManual" placeholder="2. paste what the page showed..."></textarea>
+          <button class="btn-sec" onclick="extrairManual()">3. process</button>
+        </div>
+
+        <button type="button" class="link-btn link-btn-danger" onclick="limparCacheLinks()"><i class="ph ph-broom" aria-hidden="true"></i> clear saved links</button>
+      </section>
+
+      <section class="card">
+        <div class="plate-head"><h2>search keys</h2></div>
+        <div class="input-group">
+          <label for="jinaApiKeyInput">jina api key</label>
+          <input type="text" id="jinaApiKeyInput" placeholder="jina_..." autocomplete="off" spellcheck="false">
+        </div>
+        <div class="row row-split">
+          <button class="btn-sec" onclick="salvarJinaKey()"><i class="ph ph-floppy-disk" aria-hidden="true"></i> save</button>
+          <button class="btn-sec" onclick="limparJinaKey()"><i class="ph ph-eraser" aria-hidden="true"></i> default</button>
+        </div>
+        <p class="help-text">public mode ships a shared key. a free key from jina.ai keeps your searches off the shared budget.</p>
+      </section>
+    </div>
+
+    <!-- zone 2: the work. the list on top, the two actions at its foot -->
+    <div class="col-results">
+      <section id="resCard" class="card">
+        <div class="header-res">
+          <strong id="pTitle">playlist</strong>
+          <div id="status" role="status" aria-live="polite"></div>
+          <span id="selCount">0 selected</span>
+        </div>
+
+        <div class="res-tools">
+          <input type="search" id="busca" aria-label="filter track or artist" placeholder="filter track or artist" oninput="render()" />
+          <!-- selection switches: icon only, full name on hover/focus -->
+          <div id="trackToolbar" class="track-toolbar" role="toolbar" aria-label="track selection" hidden>
+            <button type="button" id="btnOnlySelected" class="tool-switch" aria-pressed="false" aria-label="only selected tracks" data-tip="only selected tracks" onclick="toggleSomenteMarcadas()"><i class="ph ph-funnel" aria-hidden="true"></i></button>
+            <button type="button" class="tool-switch" aria-label="check failed" data-tip="check failed" onclick="selecionarFalhas()"><i class="ph ph-warning" aria-hidden="true"></i></button>
+            <button type="button" class="tool-switch" aria-label="invert selection" data-tip="invert selection" onclick="inverterSelecao()"><i class="ph ph-arrows-left-right" aria-hidden="true"></i></button>
+            <button type="button" class="tool-switch" aria-label="check visible" data-tip="check visible" onclick="selecionarTodas(true)"><i class="ph ph-check-square" aria-hidden="true"></i></button>
+            <button type="button" class="tool-switch" aria-label="uncheck all" data-tip="uncheck all" onclick="selecionarTodas(false)"><i class="ph ph-square" aria-hidden="true"></i></button>
+          </div>
+        </div>
+
+        <ul id="lista" class="track-list" aria-label="tracks"></ul>
+
+        <div class="res-footer">
+          <div class="yt-music-toggle">
+            <input type="checkbox" id="chkYtMusic" checked />
+            <label for="chkYtMusic">youtube music links</label>
+          </div>
+          <button id="btnYt" class="btn-primary" onclick="buscarLinksYoutube()"><i class="ph ph-youtube-logo" aria-hidden="true"></i> generate links</button>
+          <div class="dl-row">
+            <button type="button" id="btnDl" class="btn-sec" onclick="iniciarDownload()"><i class="ph ph-download-simple" aria-hidden="true"></i> download</button>
+            <button type="button" id="btnDlFolder" class="icon-square" aria-label="change folder" data-tip="change folder" onclick="escolherPastaDownload()"><i class="ph ph-folder" aria-hidden="true"></i></button>
+          </div>
+          <p class="help-text" id="dlFolderInfo">pick a download folder before the first run.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- zone 3: settings. everything secondary lives here, never in front of
+         the two actions above -->
+    <div class="col-controls">
+
+      <section class="card">
+        <div class="plate-head"><h2>title filter</h2><span class="readout">on search</span></div>
+        <div class="input-group">
+          <label for="cfgExcludeKeywords">excluded words</label>
+          <div class="pill-box" id="kwPillsBox">
+            <input type="text" id="cfgExcludeKeywords" class="pill-input" placeholder="add a word" autocomplete="off" spellcheck="false" onkeydown="kwKeydown(event)" onpaste="kwPaste(event)" onblur="kwCommitInput()">
+          </div>
+        </div>
+        <p class="help-text">enter or comma adds a word. case and accents are ignored.</p>
+      </section>
+
+      <section id="agentCard" class="card agent-card">
+        <div class="list-header">
+          <h2 class="section-title">download agent</h2>
+          <div class="agent-head-right">
+            <span id="agentStatus" class="agent-status">offline</span>
+            <button type="button" id="btnAgentToggle" class="agent-toggle" aria-expanded="false" aria-controls="agentBody" aria-label="expand local agent" onclick="toggleAgentBody()"><i class="ph ph-caret-down" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <div id="agentBody" hidden>
+          <a class="btn-sec" href="https://github.com/getoledo-co/zarbig/releases/latest/download/zarbig-yt-agent.zip" download><i class="ph ph-download-simple" aria-hidden="true"></i> get the agent (.zip)</a>
+          <div class="input-group">
+            <label for="agentTokenInput">token</label>
+            <input type="text" id="agentTokenInput" placeholder="token printed by start.bat" autocomplete="off" spellcheck="false" oninput="salvarTokenAgente(this.value)">
+          </div>
+          <div class="row row-split">
+            <button type="button" id="btnPasteToken" class="btn-sec" onclick="colarTokenAgente()"><i class="ph ph-clipboard-text" aria-hidden="true"></i> paste</button>
+            <button type="button" id="btnConnectAgent" class="btn-sec" onclick="conectarAgente()"><i class="ph ph-plug" aria-hidden="true"></i> connect</button>
+          </div>
+          <p class="help-text" id="agentHelp">run start.bat once, then paste the token. the token changes every start.</p>
+          <p class="help-text">audio only, saved on your machine. personal use.</p>
+        </div>
+      </section>
+
+      <!-- admin plate: hidden until toggleAdminMode() opens it -->
+      <section id="adminCard" class="card admin-card" style="display: none;">
+        <div class="list-header">
+          <h2 class="section-title">admin</h2>
+          <span class="admin-badge"><i class="ph ph-shield-check" aria-hidden="true"></i> unlocked</span>
+        </div>
+
+        <h3 class="admin-subtitle">youtube api</h3>
+        <div class="input-group">
+          <label for="ytApiKeyInput">api key</label>
+          <input type="text" id="ytApiKeyInput" placeholder="AIza...">
+        </div>
+        <div class="row row-split">
+          <button class="btn-sec" onclick="salvarYtKey()"><i class="ph ph-floppy-disk" aria-hidden="true"></i> save</button>
+          <button class="btn-sec" onclick="limparYtKey()"><i class="ph ph-eraser" aria-hidden="true"></i> clear</button>
+        </div>
+
+        <h3 class="admin-subtitle">search</h3>
+        <div class="row">
+          <div class="input-group">
+            <label for="cfgMaxResults">results</label>
+            <input type="text" id="cfgMaxResults" inputmode="numeric" value="15">
+          </div>
+          <div class="input-group">
+            <label for="cfgDelay">delay ms</label>
+            <input type="text" id="cfgDelay" inputmode="numeric" value="1000">
+          </div>
+          <div class="input-group">
+            <label for="cfgSearchWorkers">parallel</label>
+            <input type="text" id="cfgSearchWorkers" inputmode="numeric" value="6">
+          </div>
+        </div>
+        <p class="help-text">public mode never goes below 1000 ms (r.jina.ai allows ~20 requests/min).</p>
+
+        <h3 class="admin-subtitle">download</h3>
+        <div class="row">
+          <div class="input-group">
+            <label for="cfgDlBatch">batch</label>
+            <input type="text" id="cfgDlBatch" inputmode="numeric" value="50">
+          </div>
+          <div class="input-group">
+            <label for="cfgDlTimeout">timeout s</label>
+            <input type="text" id="cfgDlTimeout" inputmode="numeric" value="300">
+          </div>
+        </div>
+        <div class="yt-music-toggle">
+          <input type="checkbox" id="cfgDlCookies">
+          <label for="cfgDlCookies">browser cookies</label>
+        </div>
+        <div class="yt-music-toggle">
+          <input type="checkbox" id="cfgAutoDownload">
+          <label for="cfgAutoDownload">auto-download</label>
+        </div>
+        <div class="input-group" style="margin-top: 8px;">
+          <label for="cfgDlBrowser">cookie browser</label>
+          <select id="cfgDlBrowser">
+            <option value="chrome">chrome</option>
+            <option value="edge">edge</option>
+            <option value="firefox">firefox</option>
+          </select>
+        </div>
+
+        <h3 class="admin-subtitle">query</h3>
+        <div class="input-group">
+          <label for="cfgSuffix">suffix per line</label>
+          <textarea id="cfgSuffix" placeholder="official audio&#10;official video"></textarea>
+        </div>
+        <div class="yt-music-toggle">
+          <input type="checkbox" id="cfgUseApi" checked onchange="alternarUsoApi()">
+          <label for="cfgUseApi">official youtube api</label>
+        </div>
+        <div class="yt-music-toggle">
+          <input type="checkbox" id="cfgAutoPick" checked>
+          <label for="cfgAutoPick">auto-pick</label>
+        </div>
+        <button class="btn-sec" style="width: 100%; margin-top: 10px;" onclick="salvarAdminCfg()"><i class="ph ph-floppy-disk" aria-hidden="true"></i> save params</button>
+      </section>
+
+      <!-- playlist tools: public, appears with a loaded playlist -->
+      <section id="toolsCard" class="card tools-card" style="display: none;">
+        <div class="list-header">
+          <h2 class="section-title">playlist tools</h2>
+        </div>
+
+        <h3 class="tools-subtitle">already owned</h3>
+        <textarea id="exclusionInput" placeholder="paste local file names, one per line..."></textarea>
+        <input type="file" id="scanFolderInput" webkitdirectory multiple style="display: none;">
+        <div class="row row-split">
+          <button class="btn-sec" onclick="escanearPasta()"><i class="ph ph-folder-open" aria-hidden="true"></i> scan folder</button>
+          <button class="btn-sec" onclick="aplicarFiltroExclusao()"><i class="ph ph-funnel" aria-hidden="true"></i> uncheck owned</button>
+        </div>
+
+        <h3 class="tools-subtitle">batch</h3>
+        <div class="row row-split">
+          <button class="btn-sec" onclick="selecionarFalhas()"><i class="ph ph-warning" aria-hidden="true"></i> check failed</button>
+          <button class="btn-sec" onclick="inverterSelecao()"><i class="ph ph-arrows-left-right" aria-hidden="true"></i> invert</button>
+        </div>
+        <div class="row row-split">
+          <button class="btn-sec" onclick="retentarFalhas()"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i> retry failed</button>
+          <button class="btn-danger-outline" onclick="resetarLinks()"><i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i> reset links</button>
+        </div>
+        <div class="row row-split">
+          <button class="btn-sec" onclick="rechecarKeywords()"><i class="ph ph-list-checks" aria-hidden="true"></i> recheck filter</button>
+        </div>
+
+        <h3 class="tools-subtitle">export</h3>
+        <div class="export-row">
+          <button class="btn-sec" onclick="copiarListaFormatada()"><i class="ph ph-list-numbers" aria-hidden="true"></i> artist - title | link</button>
+          <button class="btn-sec" onclick="baixarCsv()"><i class="ph ph-file-csv" aria-hidden="true"></i> .csv</button>
+          <button class="btn-sec" onclick="copiarApenasLinks()"><i class="ph ph-link" aria-hidden="true"></i> links only</button>
+          <button id="btnForEach" class="btn-sec" onclick="copiarForEach()"><i class="ph ph-arrows-clockwise" aria-hidden="true"></i> auto copy (3s)</button>
+          <button class="btn-sec" onclick="baixarTxt()"><i class="ph ph-download-simple" aria-hidden="true"></i> .txt</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- console: collapsed by default, never removed (it is the only failure report) -->
+  <section id="consolePlate" class="card">
+    <div class="plate-head">
+      <h2><i class="ph ph-terminal" aria-hidden="true"></i> console</h2>
+      <button type="button" class="link-btn" onclick="toggleBox('consoleBody')" aria-expanded="false" aria-controls="consoleBody">show log</button>
+    </div>
+    <div id="consoleBody" hidden>
+      <textarea id="debugLog" aria-label="debug log" readonly></textarea>
+      <div class="row row-split">
+        <button class="btn-sec" onclick="copiarLog()"><i class="ph ph-copy" aria-hidden="true"></i> copy log</button>
+        <button class="btn-sec" onclick="limparLog()"><i class="ph ph-trash" aria-hidden="true"></i> clear</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/core.js"></script>
+  <script src="assets/js/download.js"></script>
+  <script src="assets/js/extractor.js"></script>
+</body>
+</html>
