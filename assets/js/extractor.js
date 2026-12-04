@@ -841,9 +841,6 @@ function setAdminUI(enabled) {
   // height and redraw the ghost rows when nothing is loaded
   if (!musicasGlobal.length) render();
   agendarSyncResultsCap();
-
-  // the floating gradient picker follows admin mode (helper lives in main.js)
-  if (window.setAdminBgWidget) window.setAdminBgWidget(enabled);
 }
 
 let __toggleLock = false;

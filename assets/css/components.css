@@ -9,6 +9,10 @@
   padding: var(--space-4);
   display: flex;
   flex-direction: column;
+  /* frosted plate: blurs the pointer light behind it, so the glow reads as a
+     soft halo moving under the panel instead of a flat tint */
+  backdrop-filter: blur(14px) saturate(115%);
+  -webkit-backdrop-filter: blur(14px) saturate(115%);
 }
 
 /* the row at the top of a plate: a label + optional readout */
@@ -321,6 +325,8 @@ button { font: inherit; cursor: pointer; }
   max-width: 380px;
   padding: var(--space-4);
   background: var(--card-bg);
+  backdrop-filter: blur(18px) saturate(120%);
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
   border: var(--border-width-bold) solid var(--primary);
 }
 .custom-modal-card .section-title {
@@ -409,53 +415,3 @@ button { font: inherit; cursor: pointer; }
   transition: opacity var(--t-base), transform var(--t-base);
 }
 .toast.show { opacity: 1; transform: translateY(0); }
-
-/* ---- admin background gradient widget (core.js) ---------------------- */
-
-.admin-bg-widget {
-  position: fixed;
-  right: var(--space-3);
-  bottom: var(--space-3);
-  z-index: 3500;
-  width: 190px;
-  padding: var(--space-2);
-  font-size: var(--text-xs);
-  color: var(--text-dim);
-  background: var(--card-bg);
-  border: var(--border-width) solid var(--admin);
-}
-.admin-bg-widget-head { display: flex; align-items: center; gap: var(--space-2); }
-.admin-bg-widget-title { flex: 1; font-size: 0.6rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--admin-text); }
-.admin-bg-widget #adminBgMin {
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  font-size: 0.7rem;
-  line-height: 1;
-  color: var(--admin-text);
-  background: transparent;
-  border: var(--border-width) solid var(--admin);
-}
-.admin-bg-picks { display: flex; gap: var(--space-1); margin: var(--space-2) 0; }
-.admin-bg-widget #adminBgPick1,
-.admin-bg-widget #adminBgPick2,
-.admin-bg-widget #adminBgPick3 {
-  width: 100%;
-  height: 22px;
-  padding: 0;
-  background: transparent;
-  border: var(--border-width) solid var(--line-2);
-  cursor: pointer;
-}
-.admin-bg-widget #adminBgReset {
-  width: 100%;
-  padding: 4px;
-  font-size: 0.62rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--admin-text);
-  background: transparent;
-  border: var(--border-width) solid var(--admin);
-}
-.admin-bg-widget #adminBgReset:hover { background: var(--admin-soft); }
-.admin-bg-widget.is-min .admin-bg-widget-body { display: none; }

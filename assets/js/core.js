@@ -155,134 +155,51 @@ window.copyText = function (text, message) {
 };
 
 // ==========================================
-// GLOBAL BACKGROUND GRADIENT + ADMIN COLOR PICKER
+// POINTER LIGHT (background only)
 // ==========================================
-// The 3-color gradient is a global preference: it is read from localStorage as
-// soon as this script runs, so every page paints the same background. The
-// picker itself is admin-only -- pages call window.setAdminBgWidget(true/false)
-// from their own admin mode toggles.
+// One soft light that follows the cursor and lights the page from behind the
+// panels. The panels are translucent, so the light shows through them and moves
+// as the cursor passes. Painted on a fixed layer at z-index -1: the light itself
+// is a radial-gradient on that layer, so the blur cost is paid once by the
+// composite, not by an animated filter.
+//
+// Pointer only: on touch and on reduced-motion the light stays parked at its
+// resting spot, which is what the CSS fallback already paints.
 
-const BG_GRADIENT_KEY = 'zb_bg_gradient';
-const BG_GRADIENT_SLOTS = ['c1', 'c2', 'c3'];
-const BG_GRADIENT_DEFAULTS = { c1: '#0a0a0a', c2: '#0d1410', c3: '#110a16' };
-const BG_GRADIENT_VARS = { c1: '--bg-grad-1', c2: '--bg-grad-2', c3: '--bg-grad-3' };
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+(function initPointerLight() {
+  const layer = document.getElementById('pointerLight');
+  if (!layer) return;
 
-let bgGradient = { ...BG_GRADIENT_DEFAULTS };
-let bgWidget = null;
+  // coarse pointers have no hover; reduced-motion users should not get a moving light
+  const follows = window.matchMedia('(pointer: fine)').matches
+    && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!follows) return;
 
-function readBgGradient() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(BG_GRADIENT_KEY) || 'null');
-    if (!saved || typeof saved !== 'object') return { ...BG_GRADIENT_DEFAULTS };
+  // rAF coalescing: pointermove fires far more often than the screen repaints
+  let pendente = false;
+  let alvoX = 0;
+  let alvoY = 0;
 
-    return BG_GRADIENT_SLOTS.reduce((colors, slot) => {
-      const value = saved[slot];
-      colors[slot] = typeof value === 'string' && HEX_COLOR.test(value)
-        ? value.toLowerCase()
-        : BG_GRADIENT_DEFAULTS[slot];
-      return colors;
-    }, {});
-  } catch (e) {
-    return { ...BG_GRADIENT_DEFAULTS };
-  }
-}
+  const pintar = () => {
+    pendente = false;
+    layer.style.setProperty('--light-x', `${alvoX}px`);
+    layer.style.setProperty('--light-y', `${alvoY}px`);
+    layer.classList.add('is-live');
+  };
 
-function saveBgGradient(colors) {
-  try {
-    localStorage.setItem(BG_GRADIENT_KEY, JSON.stringify(colors));
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
+  window.addEventListener('pointermove', (ev) => {
+    if (ev.pointerType !== 'mouse') return;
+    // viewport coordinates: the layer is fixed, so scroll never has to be added
+    alvoX = ev.clientX;
+    alvoY = ev.clientY;
+    if (pendente) return;
+    pendente = true;
+    requestAnimationFrame(pintar);
+  }, { passive: true });
 
-function clearBgGradient() {
-  try {
-    localStorage.removeItem(BG_GRADIENT_KEY);
-  } catch (e) {
-    // storage blocked: nothing to clear
-  }
-}
-
-// pushes the colors into the :root custom properties (used by base.css on body)
-function applyBgGradient(colors) {
-  const rootStyle = document.documentElement.style;
-  BG_GRADIENT_SLOTS.forEach((slot) => rootStyle.setProperty(BG_GRADIENT_VARS[slot], colors[slot]));
-
-  if (!bgWidget) return;
-  BG_GRADIENT_SLOTS.forEach((slot) => {
-    const input = document.getElementById('adminBgPick' + slot.slice(1));
-    if (input) input.value = colors[slot];
+  // leaving the window parks the light instead of freezing it wherever it was
+  document.addEventListener('pointerleave', () => {
+    layer.classList.remove('is-live');
   });
-}
+})();
 
-// builds and injects the floating widget (kept as a single instance per page)
-function buildBgWidget() {
-  if (bgWidget || !document.body) return bgWidget;
-
-  const widget = document.createElement('div');
-  widget.id = 'adminBgWidget';
-  widget.className = 'admin-bg-widget';
-  widget.style.display = 'none';
-  widget.innerHTML = `
-    <div class="admin-bg-widget-head">
-      <span class="admin-bg-widget-title">bg gradient</span>
-      <button type="button" id="adminBgMin" title="collapse">-</button>
-    </div>
-    <div class="admin-bg-widget-body" id="adminBgWidgetBody">
-      <div class="admin-bg-picks">
-        <input type="color" id="adminBgPick1" title="top-left" value="${BG_GRADIENT_DEFAULTS.c1}">
-        <input type="color" id="adminBgPick2" title="middle" value="${BG_GRADIENT_DEFAULTS.c2}">
-        <input type="color" id="adminBgPick3" title="bottom-right" value="${BG_GRADIENT_DEFAULTS.c3}">
-      </div>
-      <button type="button" id="adminBgReset" class="admin-bg-reset">reset</button>
-    </div>
-  `;
-
-  BG_GRADIENT_SLOTS.forEach((slot) => {
-    const input = widget.querySelector('#adminBgPick' + slot.slice(1));
-    input.value = bgGradient[slot];
-    input.addEventListener('input', () => {
-      bgGradient = { ...bgGradient, [slot]: input.value };
-      applyBgGradient(bgGradient);
-      saveBgGradient(bgGradient);
-    });
-  });
-
-  const minBtn = widget.querySelector('#adminBgMin');
-  minBtn.addEventListener('click', () => {
-    const collapsed = widget.classList.toggle('is-min');
-    minBtn.innerText = collapsed ? '+' : '-';
-    minBtn.title = collapsed ? 'expand' : 'collapse';
-  });
-
-  widget.querySelector('#adminBgReset').addEventListener('click', () => {
-    bgGradient = { ...BG_GRADIENT_DEFAULTS };
-    applyBgGradient(bgGradient);
-    clearBgGradient();
-    window.mostrarToast('bg gradient reset');
-  });
-
-  document.body.appendChild(widget);
-  bgWidget = widget;
-  return widget;
-}
-
-// public hook used by every page's admin mode toggle
-window.setAdminBgWidget = function (isAdmin) {
-  const widget = bgWidget || buildBgWidget();
-  if (!widget) return;
-  widget.style.display = isAdmin ? 'block' : 'none';
-};
-
-// restore the saved gradient before anything else paints
-bgGradient = readBgGradient();
-applyBgGradient(bgGradient);
-
-// inject the widget (hidden) once the body is ready
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => buildBgWidget());
-} else {
-  buildBgWidget();
-}

@@ -17,8 +17,8 @@ const absent = handlers.filter((h) => !new RegExp(`(function\\s+${h}\\b|window\\
 const css = ['assets/css/base.css', 'assets/css/components.css', 'assets/css/app.css']
   .map((f) => fs.readFileSync(f, 'utf8')).join('\n');
 const selectors = ['main', '.app-header', '.col-controls', '.stretch-results', '.badges-container',
-  '.custom-modal-card', '.pill', '.zarbig-opt-item', '.is-active', '.is-min', '.is-online',
-  '.is-unsupported', '.show', '#adminBgPick', '#adminBgMin', '#adminBgReset', '#modalInput',
+  '.custom-modal-card', '.pill', '.zarbig-opt-item', '.is-active', '.is-online',
+  '.is-unsupported', '.show', '.pointer-light', '#modalInput',
   '#modalBtnConfirm', '#modalBtnCancel', '#zbModalInput', '#zbModalConfirm', '#zbModalCancel',
   '#zbModalCheck', '[aria-controls='];
 const unstyled = selectors.filter((s) => !css.includes(s));

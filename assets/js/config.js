@@ -33,6 +33,5 @@ window.EBASS_STORAGE = {
   playlistUrl: 'zb_playlist_url',
   jinaKey: 'zb_jina_key',
   agentToken: 'zb_agent_token',
-  agentOpen: 'zb_agent_open',
-  bgGradient: 'zb_bg_gradient'
+  agentOpen: 'zb_agent_open'
 };
