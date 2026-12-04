@@ -75,12 +75,12 @@ visualmente subordinado.
 
 ### 2.4 O inviolável
 
-Nada disso pode mudar de comportamento:
+Nada disso pode mudar de comportamento sem decisão explícita do usuário. **Edição
+livre:** qualquer arquivo pode ser lido e editado (incluindo todo o `assets/js/`);
+o que se preserva é o contrato, não o arquivo congelado.
 
-- as **117 funções** de `extractor.js` — nenhuma removida, nenhuma lógica alterada
-- os **53 IDs** do HTML e todos os `onclick` inline que os referenciam
-- os **4 fluxos**: público (jina), admin (youtube api), manual (colar HTML cru),
-  agente local de download
+- os **fluxos**: público (jina), admin (youtube api), manual (colar HTML cru),
+  agente local de download — continuam funcionando
 - o **admin gate** (md5 + `showCustomModal`) em `extractor.js`
 - os **helpers globais** de `core.js`: `mostrarToast`, `fetchWithTimeout`,
   `showCustomModal`, `escapeHtml`, `sanitizeFileName`, `copyText`
@@ -122,17 +122,22 @@ Concretamente, refaça do zero:
 - `assets/css/components.css` — substituído por um sistema de componentes próprio
 - `assets/css/base.css` — substituído (os tokens podem manter nome, não valor)
 
-O que **não** muda:
+O que muda de papel:
 
-- `assets/js/extractor.js` — 117 funções, byte a byte na lógica
-- `assets/js/download.js` — lógica do agente
-- `assets/js/core.js` — helpers globais
-- `assets/js/config.js` — valores
-- os **53 IDs** e os `onclick` inline — são a única ponte entre HTML novo e JS antigo
+- `assets/js/extractor.js`, `assets/js/download.js`, `assets/js/core.js`,
+  `assets/js/config.js` — **editáveis**, com estas condições:
+  - os **fluxos** continuam funcionando (público, admin, manual, agente)
+  - os **helpers globais** de `core.js` e as **chaves de `EBASS_STORAGE`**
+    mantêm a assinatura
+  - `config.js` continua fonte única das chaves e URLs
+  - edição por diff, não por reescrita cega: 84 KB não se reescreve "de memória"
+- os **53 IDs** e os `onclick` inline — são a ponte entre HTML e JS. Podem ser
+  alterados, mas só junto: id novo no HTML exige a referência correspondente no JS,
+  e vice-versa. Editar um lado só quebra em silêncio.
 
 Reescrever a UI mantendo os IDs é a operação inteira: o HTML pode mudar de ordem,
-de hierarquia, de conteúdo ao redor, mas cada `id` continua existindo e continua
-preso ao mesmo `onclick`.
+de hierarquia, de conteúdo ao redor. Se um `id` precisar mudar, o HTML e o JS mudam
+no mesmo commit — o verificador da seção 3.2 pega qualquer ponta solta.
 
 ### 3.0 O que conta como "mesma funcionalidade"
 
@@ -230,8 +235,8 @@ o `index.html` tem 53 IDs — os 52 obrigatórios mais `manualBox`, que não é 
 
 #### Seletores CSS que o JS consulta (25)
 
-Estes nomes são contrato. O CSS novo pode estilizar como quiser, mas **não pode
-renomear**:
+Estes nomes são contrato entre CSS e JS. O CSS pode estilizar como quiser; renomear
+um deles é permitido desde que o JS que o consulta mude no mesmo commit:
 
 ```
 main                    .app-header           .col-controls
@@ -277,15 +282,17 @@ conectarAgente  salvarTokenAgente  colarTokenAgente
 
 #### Regras de execução
 
-1. **Nunca renomeie um ID ou uma das 25 classes fixas.** Um rename esquecido quebra
-   a ferramenta em silêncio — sem erro de console.
-2. **Nunca reescreva `extractor.js` inteiro.** Ele tem 84 KB. Se precisar tocar, edite
-   por diff.
+1. **Nunca renomeie um ID ou uma das 25 classes fixas sozinho.** Um rename esquecido
+   quebra a ferramenta em silêncio — sem erro de console. Renomear é permitido desde
+   que HTML **e** JS mudem no mesmo commit.
+2. `extractor.js` tem 84 KB: edite por diff. Não reescreva o arquivo inteiro de uma
+   vez, nem "de memória" — perde função e comentário.
 3. **Nunca remova um comentário existente** que não seja parte da alteração.
 4. Preserve `config.js` como fonte única das chaves e URLs.
 5. Zero dependência nova. Phosphor e blueimp-md5 via CDN continuam.
-6. Ao terminar, confira no DOM que os 52 IDs obrigatórios existem e que nenhuma das 25
-   classes sumiu do CSS. Rode o verificador:
+6. Ao terminar, rode o verificador: ele confere que todo `id` que o JS lê existe no
+   HTML e que os handlers inline têm função correspondente.
+
 
 ```js
 // confere que a UI nova nao perdeu nenhum contrato com o JS
@@ -311,7 +318,8 @@ Saída esperada: `OK: all 52 ids present`.
 ### 4.1 Redesenho
 
 Aplicar a seção 3. A UI é escrita do zero: `index.html`, `base.css`,
-`components.css` e `app.css` novos. O JS fica intocado.
+`components.css` e `app.css` novos. O JS é editável quando a UI nova exigir —
+o contrato de comportamento da seção 2.4 continua valendo.
 
 Ordem de execução:
 
