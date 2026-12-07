@@ -79,7 +79,7 @@ Nada disso pode mudar de comportamento sem decisão explícita do usuário. **Ed
 livre:** qualquer arquivo pode ser lido e editado (incluindo todo o `assets/js/`);
 o que se preserva é o contrato, não o arquivo congelado.
 
-- os **fluxos**: público (jina), admin (youtube api), manual (colar HTML cru),
+- os **fluxos**: público (jina), admin (youtube api),
   agente local de download — continuam funcionando
 - o **admin gate** (md5 + `showCustomModal`) em `extractor.js`
 - os **helpers globais** de `core.js`: `mostrarToast`, `fetchWithTimeout`,
@@ -126,7 +126,7 @@ O que muda de papel:
 
 - `assets/js/extractor.js`, `assets/js/download.js`, `assets/js/core.js`,
   `assets/js/config.js` — **editáveis**, com estas condições:
-  - os **fluxos** continuam funcionando (público, admin, manual, agente)
+  - os **fluxos** continuam funcionando (público, admin, agente)
   - os **helpers globais** de `core.js` e as **chaves de `EBASS_STORAGE`**
     mantêm a assinatura
   - `config.js` continua fonte única das chaves e URLs
@@ -152,7 +152,7 @@ Tudo que é configurável hoje continua configurável: resultados por busca, del
 buscas paralelas, lote de download, timeout, cookies do navegador, navegador de
 cookies, auto-download, sufixo de query, uso da api oficial, auto-pick, palavras
 excluídas, chave jina, filtro de já possuídas, seleção em massa, export em 4 formatos,
-modo manual, gate de admin, console de debug, escolha da pasta de download.
+modo manual removido, gate de admin, console de debug, escolha da pasta de download.
 
 ### 3.1 Direção visual — a cara nova
 
@@ -208,10 +208,10 @@ cfgDelay                      cfgSearchWorkers              cfgDlBatch
 cfgDlTimeout                  cfgDlCookies                  cfgAutoDownload
 cfgDlBrowser                  cfgSuffix                     cfgUseApi
 cfgAutoPick                   toolsCard                     exclusionInput
-scanFolderInput               btnForEach
+scanFolderInput               ownedPillsBox                 ownedCount
+btnExportToggle               exportBox
 
 jinaApiKeyInput               cfgExcludeKeywords            kwPillsBox
-htmlManual
 
 zbProgress                    zbProgressLabel               zbProgressInfo
 zbProgressTrack               zbProgressFill
@@ -226,10 +226,10 @@ dl-badge-<trackId> (badge de download por linha)
 track-<trackId>    (linha da lista de faixas)
 ```
 
-**Contagem verificada:** 56 IDs lidos pelo JS, 4 gerados em runtime (`btnClearUrl`,
-`adminBgPick`, `dl-badge-`, `track-`), **52 estáticos** que o HTML precisa conter. Hoje
-o `index.html` tem 53 IDs — os 52 obrigatórios mais `manualBox`, que não é lido por
-`getElementById` mas é alvo de `toggleBox('manualBox')`. Mantenha.
+**Contagem verificada:** 55 IDs lidos pelo JS, 4 gerados em runtime (`btnClearUrl`,
+`adminBgPick`, `dl-badge-`, `track-`), **51 estáticos** que o HTML precisa conter. O
+`index.html` tem exatamente esses 51 — o modo manual (`manualBox`, `htmlManual`) foi
+removido; a carga da playlist é sempre pela API pública do spotify.
 
 
 
@@ -259,13 +259,15 @@ viaja junto com o `id`. A lista completa está no `index.html` atual — leia an
 reescrever e confira um por um:
 
 ```
-extrair  extrairManual  abrirFonte  toggleBox  limparCacheLinks
+extrair  toggleBox  limparCacheLinks
 kwKeydown  kwPaste  kwCommitInput  salvarJinaKey  limparJinaKey
 toggleAgentBody  colarTokenAgente  conectarAgente  toggleAdminMode
 salvarYtKey  limparYtKey  alternarUsoApi  salvarAdminCfg
-escanearPasta  aplicarFiltroExclusao  selecionarFalhas  inverterSelecao
-retentarFalhas  resetarLinks  rechecarKeywords  copiarListaFormatada
-baixarCsv  copiarApenasLinks  copiarForEach  baixarTxt
+escanearPasta  aplicarFiltroExclusao  onPastaSelecionada
+selecionarFalhas  inverterSelecao
+retentarFalhas  resetarLinks  rechecarKeywords
+copiarTudo  baixarCsv  copiarApenasLinks  baixarTxt  toggleExport
+ownedKeydown  ownedPaste  ownedCommitInput
 render  toggleSomenteMarcadas  selecionarTodas  buscarLinksYoutube
 iniciarDownload  escolherPastaDownload  copiarLog  limparLog  salvarUrlPlaylist
 ```

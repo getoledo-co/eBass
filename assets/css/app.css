@@ -111,7 +111,9 @@
   gap: var(--space-2);
 }
 
-/* power switch for admin mode: a small hard plate, never a primary button */
+/* power switch for admin mode: a small hard plate, never a primary button.
+   Its label never changes; the padlock and the color carry the state, so an
+   unlocked admin is visible from anywhere on the page. */
 #btnAdminToggle {
   min-height: 28px;
   padding: 0 10px;
@@ -123,6 +125,13 @@
   border: var(--border-width) solid var(--line-2);
 }
 #btnAdminToggle:hover { color: var(--admin-text); border-color: var(--admin); }
+/* unlocked: the plate itself is lit, the same way a status badge reads */
+#btnAdminToggle.is-unlocked {
+  color: var(--admin-text);
+  border-color: var(--admin);
+  background: var(--admin-soft);
+}
+#btnAdminToggle.is-unlocked i { color: var(--admin); }
 
 /* ---- layout: three zones ---------------------------------------------
    source (load the playlist) | results (the actual work) | settings
@@ -174,14 +183,20 @@ main.layout.stretch-results #resCard { height: var(--card-h, auto); }
 .btn-url-clear:hover { color: var(--err); border-color: var(--err); }
 
 #btnLoad { margin-top: var(--space-2); margin-bottom: var(--space-2); }
-#manualBox { margin-top: var(--space-2); }
-#manualBox textarea { height: 72px; margin-bottom: var(--space-2); }
-#manualBox .btn-sec { width: 100%; margin-bottom: var(--space-2); }
-#manualBox .btn-sec:last-child { margin-bottom: 0; }
 
 /* ---- results zone ---------------------------------------------------- */
 
-#resCard { padding: 0; overflow: hidden; border-color: var(--line-2); }
+#resCard {
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--line-2);
+  /* the card is a flex column with a capped height, so any child that can shrink
+     would be squeezed. Only the list scrolls: the header, the tools row and the
+     action footer keep their natural height, otherwise the footer gets clipped
+     by overflow: hidden. */
+}
+#resCard > *:not(#lista) { flex: 0 0 auto; }
+#resCard > #lista.track-list { min-height: 0; }
 
 /* readout row: playlist name, live status, selection counter */
 .header-res {
@@ -214,6 +229,9 @@ main.layout.stretch-results #resCard { height: var(--card-h, auto); }
 }
 /* quota warning: the run is alive but slower, so it reads as attention, not error */
 #status[data-warn="1"] { color: var(--warn); }
+/* a load that failed needs a signal louder than a toast: the readout turns red
+   and the reason hangs under it until the next run starts */
+#status[data-error="1"] { color: var(--err); white-space: normal; overflow: visible; }
 #selCount {
   margin-left: auto;
   padding: 2px 8px;
@@ -240,7 +258,6 @@ main.layout.stretch-results #resCard { height: var(--card-h, auto); }
 #trackToolbar { display: flex; gap: var(--space-1); flex-shrink: 0; }
 #trackToolbar[hidden] { display: none; }
 /* toggle targets, addressed the same way extractor.js finds them */
-[aria-controls="manualBox"][aria-expanded="true"],
 [aria-controls="consoleBody"][aria-expanded="true"] { color: var(--primary); border-color: var(--primary); }
 
 /* ---- the list -------------------------------------------------------- */
@@ -257,6 +274,8 @@ main.layout.stretch-results #resCard { height: var(--card-h, auto); }
 }
 main.layout.stretch-results #lista.track-list { max-height: none; }
 
+/* the track list uses the shared hairline: no rail of its own */
+
 /* one row = one track. state is carried by a left edge, not by a fill */
 .track-item {
   position: relative;
@@ -265,7 +284,7 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
   gap: var(--space-2);
   padding: 7px var(--space-3) 7px var(--space-4);
   border-bottom: var(--border-width) solid var(--line);
-  cursor: pointer;
+  cursor: var(--cursor-hand);
   transition: background-color var(--t-fast);
 }
 /* hard left edge: silent when unchecked, accent when selected */
@@ -289,7 +308,7 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
   font-size: var(--text-xs);
   color: var(--text-mute);
   border-bottom: 0;
-  cursor: default;
+  cursor: var(--cursor-arrow);
 }
 .track-item.empty:hover { background: none; }
 
@@ -337,11 +356,11 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
 .badges-container { display: flex; align-items: center; gap: var(--space-1); flex-shrink: 0; }
 
 /* owned rows: the title recedes, the row keeps its contrast */
-.track-item.owned { cursor: default; }
+.track-item.owned { cursor: var(--cursor-arrow); }
 .track-item.owned .title { color: var(--text-mute); }
 
 /* ghost rows: static blocks, no shimmer (the page must not pulse) */
-.track-item.skeleton { cursor: default; }
+.track-item.skeleton { cursor: var(--cursor-arrow); }
 .track-item.skeleton:hover { background: none; }
 .skeleton-box, .skeleton-bar { display: block; background: var(--line); }
 .skeleton-box { flex-shrink: 0; border: var(--border-width) solid var(--line); }
@@ -389,7 +408,92 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
 .admin-subtitle:first-of-type,
 .tools-subtitle:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
 
-.admin-card { border-color: var(--admin); }
+/* ---- admin drawer ----------------------------------------------------
+   The admin plate no longer lives in the 280px settings column: 5 groups and
+   their fields never fit there, so it became a wide overlay panel on the right.
+   Groups sit on a 2 column grid, each one its own plate. */
+
+.admin-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3900;
+  background: rgba(2, 4, 3, 0.72);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+.admin-drawer-overlay[hidden] { display: none; }
+
+.admin-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3901;
+  display: flex;
+  flex-direction: column;
+  width: min(880px, 100vw);
+  border-left: var(--border-width-bold) solid var(--admin);
+  background: var(--plate);
+  backdrop-filter: blur(18px) saturate(120%);
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  transform: translateX(100%);
+  transition: transform var(--t-base);
+}
+/* the open state is a class, so the slide animates instead of popping */
+.admin-drawer.is-open { transform: translateX(0); }
+.admin-drawer[hidden] { display: none; }
+
+.admin-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--border-width) solid var(--line-2);
+}
+.admin-drawer-head .admin-badge { margin-left: 0; }
+.admin-drawer-head #btnAdminClose { margin-left: auto; }
+
+.admin-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+/* the only way out of the mode, pinned at the foot of the drawer */
+.admin-drawer-foot {
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width) solid var(--line-2);
+  background: var(--plate);
+}
+.admin-drawer-foot .btn-danger-outline { width: 100%; }
+
+/* one plate per group: the border carries the grouping, so the old
+   separator rules of .admin-subtitle are turned off inside the drawer */
+.admin-group {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--line);
+  background: var(--card-bg-2);
+}
+.admin-group .admin-subtitle {
+  margin: 0 0 var(--space-3);
+  padding: 0 0 var(--space-2);
+  border-top: 0;
+  border-bottom: var(--border-width) solid var(--line);
+}
+.admin-group .input-group:last-child,
+.admin-group .row:last-child,
+.admin-group .yt-music-toggle:last-child,
+.admin-group .help-text:last-child { margin-bottom: 0; }
+.admin-group textarea#cfgSuffix { height: 58px; }
+.admin-group .yt-music-toggle + .yt-music-toggle { margin-top: var(--space-2); }
+
 .admin-badge {
   display: inline-flex;
   align-items: center;
@@ -403,18 +507,25 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
   border: var(--border-width) solid var(--admin);
   background: var(--admin-soft);
 }
-.admin-card .row { margin-bottom: var(--space-2); }
-.admin-card textarea#cfgSuffix { height: 58px; }
-.admin-card .yt-music-toggle { margin-top: var(--space-2); }
+.admin-drawer .row { margin-bottom: var(--space-3); }
 
-/* export buttons get their own tighter grid: five labels, one block */
-.tools-card .export-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: start;
-  gap: var(--space-2);
+/* the drawer needs a wider grid on small screens only when it can hold 2 columns */
+@media (max-width: 720px) {
+  .admin-drawer-body { grid-template-columns: minmax(0, 1fr); }
 }
-.tools-card .export-row .btn-sec { width: 100%; text-align: left; justify-content: flex-start; }
+
+/* export: one collapsed row by default, options as a compact list when opened */
+.tools-card #exportBox { margin-top: var(--space-2); }
+.tools-card #exportBox[hidden] { display: none; }
+.export-list { display: flex; flex-direction: column; gap: 2px; list-style: none; }
+.export-list .btn-sec {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 5px 8px;
+  text-align: left;
+}
+/* the toggle carries its own state, same as the console toggle */
+#btnExportToggle[aria-expanded="true"] { color: var(--primary); border-color: var(--primary); }
 
 /* ---- agent plate ----------------------------------------------------- */
 
@@ -424,7 +535,9 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
   gap: var(--space-2);
   min-height: 24px;
 }
-.agent-card .list-header .section-title { font-size: 0.68rem; letter-spacing: 0.16em; white-space: nowrap; }
+/* the shared plate-title type (components.css) now covers the size and tracking;
+   only the no-wrap rule is agent-specific, because of the status chip beside it */
+.agent-card .list-header .section-title { white-space: nowrap; }
 .agent-head-right { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
 .agent-status {
   padding: 1px 7px;
@@ -514,7 +627,6 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
   .track-item { gap: var(--space-1); padding: 7px var(--space-2) 7px var(--space-3); }
   .yt-meta { display: none; }
   .badges-container { gap: 2px; }
-  .tools-card .export-row { grid-template-columns: 1fr; }
   .custom-modal-actions { grid-template-columns: 1fr; }
 }
 

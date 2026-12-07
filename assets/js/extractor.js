@@ -667,7 +667,8 @@ function jinaChecarRecusa(res) {
   const motivo = res.status === 429 ? 'rate limit' : 'quota/chave';
   jinaAviso = `jina ${res.status}: sem chave (20/min)`;
   log(`[warn] [jina] key esgotada (${res.status} ${motivo}); seguindo sem chave (~20 req/min).`);
-  mostrarToast(`${jinaAviso} — save your own key in ` + 'search keys');
+  // admin mode is where the key now lives, so the hint names that path
+  mostrarToast(`${jinaAviso} — save your own key in ` + 'admin › jina key');
   // the run header and the progress strip carry it too: a toast lasts 3s
   statusDeBusca(document.getElementById('status') ? document.getElementById('status').innerText : '');
   return true;
@@ -679,6 +680,16 @@ function statusDeBusca(texto) {
   if (!alvo) return;
   alvo.dataset.warn = jinaAviso ? '1' : '0';
   alvo.innerText = jinaAviso ? `${texto} · ${jinaAviso}` : texto;
+}
+
+// Plain readout for the playlist load: keeps the quota flag honest and drops the
+// error red that a failed run left behind.
+function mostrarStatusPlano(texto) {
+  const alvo = document.getElementById('status');
+  if (!alvo) return;
+  alvo.dataset.warn = '0';
+  alvo.dataset.error = '0';
+  alvo.innerText = texto;
 }
 
 // Sliding window: never send more than the budget allows in 60s.
@@ -827,32 +838,94 @@ function alternarUsoApi() {
 function setAdminUI(enabled) {
   isAdmin = enabled;
 
-  const adminCard = document.getElementById('adminCard');
+  const drawer = document.getElementById('adminCard');
+  const overlay = document.getElementById('adminOverlay');
   const btnAdminToggle = document.getElementById('btnAdminToggle');
 
-  if (adminCard) adminCard.style.display = enabled ? 'block' : 'none';
-  if (btnAdminToggle) {
-    btnAdminToggle.innerHTML = enabled
-      ? '<i class="ph ph-lock-open" aria-hidden="true"></i> exit admin mode'
-      : '<i class="ph ph-lock" aria-hidden="true"></i> admin mode';
+  if (drawer) {
+    // display first, then the class on the next frame: a transform transition
+    // cannot start on an element that was display:none a moment ago
+    if (enabled) {
+      drawer.hidden = false;
+      drawer.setAttribute('aria-hidden', 'false');
+      if (overlay) overlay.hidden = false;
+      requestAnimationFrame(() => drawer.classList.add('is-open'));
+    } else {
+      drawer.classList.remove('is-open');
+      drawer.setAttribute('aria-hidden', 'true');
+      if (overlay) overlay.hidden = true;
+      // hide only after the slide finished, otherwise it would jump
+      setTimeout(() => {
+        if (!isAdmin) drawer.hidden = true;
+      }, 200);
+    }
   }
 
-  // admin mode stacks more cards in the controls column: re-measure the panel
-  // height and redraw the ghost rows when nothing is loaded
-  if (!musicasGlobal.length) render();
+  if (btnAdminToggle) {
+    // the label never changes: this button is the admin switch, not a logout.
+    // only the padlock and the color carry the state (unlocked = mode on).
+    const icone = btnAdminToggle.querySelector('i');
+    if (icone) icone.className = enabled ? 'ph ph-lock-open' : 'ph ph-lock';
+    btnAdminToggle.classList.toggle('is-unlocked', enabled);
+    btnAdminToggle.setAttribute('aria-expanded', enabled ? 'true' : 'false');
+    btnAdminToggle.setAttribute('aria-label', enabled ? 'admin settings (unlocked)' : 'admin settings (locked)');
+  }
+
+  // the settings column no longer changes height (the drawer is fixed), so the
+  // results cap only needs one re-measure, not a re-render
   agendarSyncResultsCap();
 }
 
+// Closing the drawer leaves admin mode on: the plate is configuration, the mode
+// is the state. The header button is the one that exits the mode.
+function fecharAdminDrawer() {
+  const drawer = document.getElementById('adminCard');
+  const overlay = document.getElementById('adminOverlay');
+  if (!drawer || drawer.hidden) return;
+
+  drawer.classList.remove('is-open');
+  drawer.setAttribute('aria-hidden', 'true');
+  if (overlay) overlay.hidden = true;
+  setTimeout(() => {
+    if (!drawer.classList.contains('is-open')) drawer.hidden = true;
+  }, 200);
+}
+
+// Reopening is what the admin badge/button does while the mode is on.
+function abrirAdminDrawer() {
+  const drawer = document.getElementById('adminCard');
+  if (!drawer) return;
+  drawer.hidden = false;
+  drawer.setAttribute('aria-hidden', 'false');
+  const overlay = document.getElementById('adminOverlay');
+  if (overlay) overlay.hidden = false;
+  requestAnimationFrame(() => drawer.classList.add('is-open'));
+}
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  const drawer = document.getElementById('adminCard');
+  if (drawer && !drawer.hidden) fecharAdminDrawer();
+});
+
 let __toggleLock = false;
+// The header button is the mode switch. With the mode already on it behaves as
+// "reopen the drawer" until the drawer is open, so closing the drawer does not
+// leave the settings unreachable without logging out.
 window.toggleAdminMode = async function () {
   if (__toggleLock) return;
   __toggleLock = true;
   try {
-    console.log('[admin-debug] click', { isAdmin, md5Type: typeof md5 });
     if (isAdmin) {
+      const drawer = document.getElementById('adminCard');
+      // mode on but panel closed: the header button only reopens the panel
+      if (drawer && drawer.hidden) {
+        abrirAdminDrawer();
+        return;
+      }
+      // panel already open: this came from the drawer's exit button
       setAdminUI(false);
       mostrarToast('admin mode disabled');
-      if (musicasGlobal.length) render();
       return;
     }
 
@@ -862,7 +935,6 @@ window.toggleAdminMode = async function () {
       return;
     }
 
-    console.log('[admin-debug] opening modal');
     const pass = await window.showCustomModal({
       title: 'admin access',
       message: 'enter admin password to proceed:',
@@ -870,20 +942,13 @@ window.toggleAdminMode = async function () {
       placeholder: 'password...'
     });
 
-    console.log('[admin-debug] resolved', { isNull: pass === null, len: pass ? pass.length : null });
-
     if (pass === null) return;
 
-    console.log('[admin-debug] checking', { match: md5(pass.trim()) === ADMIN_HASH });
-
     if (md5(pass.trim()) === ADMIN_HASH) {
-      console.log('[admin-debug] calling setAdminUI(true)');
-      setAdminUI(true);
-      console.log('[admin-debug] card display:', (document.getElementById('adminCard') || {}).style?.display);
       preencherYtKey();
       preencherAdminCfg();
+      setAdminUI(true);
       mostrarToast('login successful');
-      if (musicasGlobal.length) render();
     } else {
       mostrarToast('invalid password');
     }
@@ -960,7 +1025,65 @@ function agendarSyncResultsCap() {
   });
 }
 
-// Inicializa melhorias na UI dinamicamente se necessário
+// Every collapsible block on the page goes through marcarRecolhivel(), so the
+// click-to-open rule is written once. Bodies that are not cards also re-measure
+// the results panel, because their height sets its cap.
+function iniciarRecolhiveis() {
+  const medir = () => agendarSyncResultsCap();
+
+  // title filter card: the whole card is the click target while collapsed
+  const filterCard = document.getElementById('filterCard');
+  if (filterCard) {
+    marcarRecolhivel({
+      body: document.getElementById('filterBody'),
+      area: filterCard,
+      btn: document.getElementById('btnFilterToggle'),
+      aberto: true,
+      handler: medir
+    });
+  }
+
+  // download agent: the whole card is the area, the caret is the button
+  const agentCard = document.getElementById('agentCard');
+  if (agentCard) {
+    marcarRecolhivel({
+      body: document.getElementById('agentBody'),
+      area: agentCard,
+      btn: document.getElementById('btnAgentToggle'),
+      // tokenAgente() is defined later in this file, so it cannot be read here:
+      // start collapsed and let zbInitDownloadAgent() restore the saved choice
+      aberto: false,
+      handler: medir
+    });
+  }
+
+  // export block inside playlist tools: only the toggle row is inert, so the
+  // card itself stays a working area for the other tools
+  const exportBox = document.getElementById('exportBox');
+  if (exportBox) {
+    const exportRow = document.getElementById('exportRow');
+    marcarRecolhivel({
+      body: exportBox,
+      area: exportRow,
+      btn: document.getElementById('btnExportToggle'),
+      aberto: false,
+      handler: medir
+    });
+  }
+
+  // console: body is outside any card, opened by its plate head
+  const consoleHead = document.getElementById('consolePlate');
+  if (consoleHead) {
+    marcarRecolhivel({
+      body: document.getElementById('consoleBody'),
+      area: consoleHead,
+      btn: consoleHead.querySelector('[aria-controls="consoleBody"]'),
+      aberto: false,
+      handler: medir
+    });
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   if (typeof window.fetchWithTimeout !== 'function') {
     log('[fatal] main.js not loaded');
@@ -1008,9 +1131,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // draws the placeholder rows so the results panel is shaped before any load
   render();
 
+  // every collapsible block: hover opens, 0.5s off closes
+  iniciarRecolhiveis();
+
   // panel height changes with the viewport: re-measure the cap and the ghost rows
+  // (the initial pass already happened inside render() above)
   window.addEventListener('resize', agendarSyncResultsCap);
-  agendarSyncResultsCap();
 
   // fonts and icons change the controls column height after first paint
   window.addEventListener('load', agendarSyncResultsCap);
@@ -1018,8 +1144,14 @@ document.addEventListener('DOMContentLoaded', () => {
     document.fonts.ready.then(agendarSyncResultsCap).catch(() => {});
   }
 
-  // download agent lives in extractor-download.js (same globals, own file)
-  if (window.zbInitDownloadAgent) window.zbInitDownloadAgent();
+  // download agent lives in extractor-download.js (same globals, own file).
+  // It restores the saved open/closed choice, so it runs AFTER the collapsible
+  // setup above and is wrapped: a throw here must never undo that setup.
+  try {
+    if (window.zbInitDownloadAgent) window.zbInitDownloadAgent();
+  } catch (e) {
+    log(`[err] agent init: ${e.message}`);
+  }
 });
 
 function limparUrlSpotify() {
@@ -1032,15 +1164,6 @@ function limparUrlSpotify() {
 
 function limparLog() { document.getElementById('debugLog').value = ''; }
 function copiarLog() { window.copyText(document.getElementById('debugLog').value, "log copied!"); }
-function toggleBox(id) {
-  const b = document.getElementById(id);
-  if (!b) return;
-  const aberto = b.style.display !== 'block';
-  b.style.display = aberto ? 'block' : 'none';
-  // keep the toggle button in sync for screen readers
-  const controle = document.querySelector(`[aria-controls="${id}"]`);
-  if (controle) controle.setAttribute('aria-expanded', aberto ? 'true' : 'false');
-}
 
 function getId(url) {
   const m = url.match(/playlist\/([a-zA-Z0-9]+)/);
@@ -1053,16 +1176,29 @@ const fetchRapido = window.fetchWithTimeout;
 async function extrair() {
   const url = document.getElementById('url').value.trim();
   const status = document.getElementById('status');
+  const btn = document.getElementById('btnLoad');
   const id = getId(url);
-  if (!id) return status.innerText = "invalid link.";
+
+  // a new run always starts from a clean readout: no red left over from last time
+  status.dataset.error = '0';
+
+  if (!id) {
+    falharStatus('invalid link: paste a spotify playlist url.');
+    return;
+  }
+
+  if (btn) { btn.disabled = true; btn.dataset.tip = 'loading...'; }
 
   nomePlaylist = "playlist";
-  status.innerText = "extracting playlist...";
+  mostrarStatusPlano("extracting playlist...");
   try {
-    await semApi(id); 
+    await semApi(id);
   } catch (e) {
-    status.innerText = `error: ${e.message}`;
+    status.dataset.warn = '0';
+    falharStatus(`error: ${e.message}`);
     log(`erro na extração: ${e.message}`);
+  } finally {
+    if (btn) { btn.disabled = false; delete btn.dataset.tip; }
   }
 }
 
@@ -1149,13 +1285,17 @@ function extrairTokenEmbed(html) {
 }
 
 // Asks r.jina.ai for the raw embed html (not the markdown) to get the token.
+// Three attempts: the anonymous reader throttles in bursts, so one refusal is
+// usually noise, not a dead playlist.
+const SPOTIFY_TENTATIVAS = 3;
+
 async function buscarTokenSpoti(id) {
   const alvo = `${SPOTIFY_EMBED_BASE}${id}`;
   log('[info] [spotify] buscando token anônimo no embed (html)...');
 
   let ultimoErro = null;
 
-  for (let tentativa = 1; tentativa <= 2; tentativa++) {
+  for (let tentativa = 1; tentativa <= SPOTIFY_TENTATIVAS; tentativa++) {
     try {
       const res = await fetchRapido(`https://r.jina.ai/${alvo}`, {
         headers: { 'X-Return-Format': 'html' },
@@ -1167,18 +1307,20 @@ async function buscarTokenSpoti(id) {
       const dados = extrairTokenEmbed(await res.text());
       if (dados) return dados;
       ultimoErro = new Error(`sem token no html (http ${res.status})`);
-      log(`[warn] [spotify] token não encontrado (tentativa ${tentativa}/2, http ${res.status}).`);
+      log(`[warn] [spotify] token não encontrado (tentativa ${tentativa}/${SPOTIFY_TENTATIVAS}, http ${res.status}).`);
     } catch (e) {
       ultimoErro = e;
-      log(`[warn] [spotify] token falhou (tentativa ${tentativa}/2): ${e.message}`);
+      log(`[warn] [spotify] token falhou (tentativa ${tentativa}/${SPOTIFY_TENTATIVAS}): ${e.message}`);
     }
-    if (tentativa < 2) await sleep(1500);
+    if (tentativa < SPOTIFY_TENTATIVAS) await sleep(1500);
   }
 
-  throw new Error(`token anônimo indisponível (${ultimoErro ? ultimoErro.message : 'sem resposta'})`);
+  throw new Error(`token anônimo indisponível após ${SPOTIFY_TENTATIVAS} tentativas (${ultimoErro ? ultimoErro.message : 'sem resposta'})`);
 }
 
-// One page of the playlist through the web player persisted query.
+// One page of the playlist through the web player persisted query. A single
+// network hiccup must not drop the whole playlist to the 100 track fallback, so
+// the page is asked again before giving up.
 async function buscarPaginaSpoti(id, token, offset) {
   const variables = JSON.stringify({
     uri: `spotify:playlist:${id}`,
@@ -1192,19 +1334,31 @@ async function buscarPaginaSpoti(id, token, offset) {
   const url = `${SPOTIFY_PATHFINDER}?operationName=${SPOTIFY_FETCH_PLAYLIST.operation}`
     + `&variables=${encodeURIComponent(variables)}&extensions=${encodeURIComponent(extensions)}`;
 
-  const res = await fetchRapido(url, {
-    headers: { 'Authorization': `Bearer ${token}`, 'app-platform': 'WebPlayer' },
-    referrerPolicy: 'no-referrer'
-  }, 25000);
+  let ultimoErro = null;
 
-  if (!res.ok) throw new Error(`pathfinder http ${res.status}`);
+  for (let tentativa = 1; tentativa <= SPOTIFY_TENTATIVAS; tentativa++) {
+    try {
+      const res = await fetchRapido(url, {
+        headers: { 'Authorization': `Bearer ${token}`, 'app-platform': 'WebPlayer' },
+        referrerPolicy: 'no-referrer'
+      }, 25000);
 
-  const dados = await res.json();
-  if (dados.errors && dados.errors.length) throw new Error(`pathfinder: ${dados.errors[0].message}`);
+      if (!res.ok) throw new Error(`pathfinder http ${res.status}`);
 
-  const playlist = dados.data && dados.data.playlistV2;
-  if (!playlist) throw new Error('pathfinder: playlist vazia');
-  return playlist;
+      const dados = await res.json();
+      if (dados.errors && dados.errors.length) throw new Error(`pathfinder: ${dados.errors[0].message}`);
+
+      const playlist = dados.data && dados.data.playlistV2;
+      if (!playlist) throw new Error('pathfinder: playlist vazia');
+      return playlist;
+    } catch (e) {
+      ultimoErro = e;
+      log(`[warn] [spotify] página offset ${offset} falhou (tentativa ${tentativa}/${SPOTIFY_TENTATIVAS}): ${e.message}`);
+      if (tentativa < SPOTIFY_TENTATIVAS) await sleep(1500);
+    }
+  }
+
+  throw new Error(`pathfinder desistiu após ${SPOTIFY_TENTATIVAS} tentativas (${ultimoErro.message})`);
 }
 
 // itemV2/itemV3 -> the same { titulo, artista } shape the embed parser produces.
@@ -1280,35 +1434,25 @@ function aplicarPlaylistSpoti(dados) {
   if (dados.nome) nomePlaylist = dados.nome;
   musicasGlobal = dados.faixas.map((f, i) => criarObjetoMusica(i + 1, f.titulo, f.artista));
   render();
-  document.getElementById('status').innerText = `${musicasGlobal.length} tracks loaded!`;
+  mostrarStatusPlano(`${musicasGlobal.length} tracks loaded!`);
 }
 
-async function semApi(id) {
-  // same playlist loaded twice in one session reuses the sessionStorage copy
-  const cache = lerCacheSpoti(id);
-  if (cache) {
-    aplicarPlaylistSpoti(cache);
-    log(`[cache] ${cache.faixas.length} faixas restauradas da sessão.`);
-    return;
-  }
+// The failure path: the reason stays in the readout, red, plus the console.
+function falharStatus(motivo) {
+  const status = document.getElementById('status');
+  status.dataset.error = '1';
+  status.innerText = motivo;
+  window.mostrarToast(motivo);
+}
 
-  // route 1: anonymous embed token + pathfinder graphql (no 100 track cap)
-  try {
-    const dados = await extrairViaPathfinder(id);
-    salvarCacheSpoti(id, dados);
-    aplicarPlaylistSpoti(dados);
-    return;
-  } catch (e) {
-    log(`[warn] [spotify] pathfinder falhou (${e.message}); caindo para o parse do embed.`);
-    mostrarToast('limite de 100 faixas (fallback)');
-  }
-
-  // route 2: embed markdown parse (spotify caps this one at 100 tracks)
+// Route 2: embed markdown parse (spotify caps this one at 100 tracks).
+async function extrairViaEmbed(id) {
   const target = `${SPOTIFY_EMBED_BASE}${id}`;
   const proxies = [
     { nome: "jina", url: `https://r.jina.ai/${target}` },
     { nome: "allorigins", url: `https://api.allorigins.win/get?url=${encodeURIComponent(target)}` }
   ];
+
   for (const p of proxies) {
     try {
       log(`buscando playlist via [${p.nome}]...`);
@@ -1322,35 +1466,70 @@ async function semApi(id) {
       if (dados && dados.length > 0) {
         musicasGlobal = dados;
         render();
-        document.getElementById('status').innerText = `${dados.length} tracks loaded!`;
+        mostrarStatusPlano(`${dados.length} tracks loaded!`);
         log(`sucesso! ${dados.length} músicas extraídas.`);
-        return;
+        return true;
       }
     } catch(e) {
       log(`falha proxy ${p.nome}: ${e.message}`);
     }
   }
-  throw new Error("não foi possível extrair automaticamente. use o modo manual.");
+
+  return false;
 }
 
-function abrirFonte() {
-  const id = getId(document.getElementById('url').value.trim());
-  if (id) window.open(`https://r.jina.ai/https://open.spotify.com/embed/playlist/${id}`, '_blank');
-}
+async function semApi(id) {
+  // same playlist loaded twice in one session reuses the sessionStorage copy
+  const cache = lerCacheSpoti(id);
+  if (cache) {
+    aplicarPlaylistSpoti(cache);
+    log(`[cache] ${cache.faixas.length} faixas restauradas da sessão.`);
+    return;
+  }
 
-function extrairManual() {
-  const lista = extrairDados(document.getElementById('htmlManual').value.trim());
-  if (lista?.length) {
-    musicasGlobal = lista;
-    render();
-    document.getElementById('status').innerText = `${lista.length} tracks loaded!`;
-  } else mostrarToast("no tracks found in text.");
+  // Three rounds over both routes before the user sees a failure. Route 1 (token +
+  // pathfinder) has no 100 track cap; route 2 is the embed parse. A round only
+  // stops early when one of them actually returns tracks.
+  let ultimoErro = null;
+
+  for (let tentativa = 1; tentativa <= SPOTIFY_TENTATIVAS; tentativa++) {
+    if (tentativa > 1) {
+      mostrarStatusPlano(`retrying playlist (${tentativa}/${SPOTIFY_TENTATIVAS})...`);
+      await sleep(1500);
+    }
+
+    try {
+      const dados = await extrairViaPathfinder(id);
+      salvarCacheSpoti(id, dados);
+      aplicarPlaylistSpoti(dados);
+      return;
+    } catch (e) {
+      ultimoErro = e;
+      log(`[warn] [spotify] pathfinder falhou (tentativa ${tentativa}/${SPOTIFY_TENTATIVAS}): ${e.message}`);
+    }
+
+    if (await extrairViaEmbed(id)) return;
+  }
+
+  throw new Error(`playlist load failed after ${SPOTIFY_TENTATIVAS} attempts (${ultimoErro ? ultimoErro.message : 'no response'}). check the link and try again.`);
 }
 
 function atualizarContador() {
   const sel = musicasGlobal.filter(m => m.selecionada).length;
   const comYt = musicasGlobal.filter(m => m.selecionada && m.ytUrl).length;
   document.getElementById('selCount').innerText = `${sel} selected (link: ${comYt})`;
+}
+
+// The two actions at the foot of the list follow `musicasGlobal`, so an empty
+// list reads the same everywhere: no rows, nothing to act on.
+// The download button belongs to download.js (agent + platform), so it is only
+// ever turned off here, never back on.
+function sincronizarBotoesLista() {
+  const btnYt = document.getElementById('btnYt');
+  if (btnYt) btnYt.disabled = !musicasGlobal.length;
+
+  const btnDl = document.getElementById('btnDl');
+  if (btnDl && !musicasGlobal.length) btnDl.disabled = true;
 }
 
 function toggleItem(num, ev) {
@@ -1457,6 +1636,7 @@ function render() {
     agendarSyncResultsCap();
     atualizarContador();
     updateToolsVisibility();
+    sincronizarBotoesLista();
     return;
   }
 
@@ -1531,6 +1711,7 @@ function render() {
 
   atualizarContador();
   updateToolsVisibility();
+  sincronizarBotoesLista();
 }
 
 // ==========================================
@@ -1991,40 +2172,6 @@ async function tentarUnica(num, tipo) {
   }
 }
 
-async function copiarForEach() {
-  if (window.__zbBatchRunning) { mostrarToast('already running'); return; }
-  window.__zbBatchRunning = true;
-
-  const btn = document.getElementById("btnForEach");
-  const faixas = musicasGlobal.filter(m => m.selecionada && m.ytUrl);
-
-  if (faixas.length === 0) {
-    window.__zbBatchRunning = false;
-    mostrarToast("no track with generated link!");
-    return;
-  }
-
-  btn.disabled = true;
-  let i = 0;
-
-  function proximo() {
-    if (i >= faixas.length) {
-      btn.disabled = false;
-      window.__zbBatchRunning = false;
-      mostrarToast("all links copied sequentially!");
-      return;
-    }
-    const m = faixas[i];
-    const url = m.ytUrl;
-    Promise.resolve(window.copyText(url, `copied (${i + 1}/${faixas.length}): ${m.titulo}`)).then(() => {
-      i++;
-      setTimeout(proximo, 3000);
-    });
-  }
-
-  proximo();
-}
-
 function copiarApenasLinks() {
   const urls = musicasGlobal
     .filter(m => m.selecionada)
@@ -2064,7 +2211,9 @@ function updateToolsVisibility() {
   if (antes !== agora) agendarSyncResultsCap();
 }
 
-// Marca apenas as faixas que falharam.
+// Marca apenas as faixas que falharam. The switch lives in the track toolbar
+// above the list; retry failed is selection-blind, but this one is the explicit
+// "show me only the failures" action.
 function selecionarFalhas() {
   const falhas = musicasGlobal.filter(m => m.erroYt && !m.jaTenho);
   if (!falhas.length) return mostrarToast('no failed tracks found!');
@@ -2092,12 +2241,14 @@ function inverterSelecao() {
   mostrarToast(`inverted ${alteradas} tracks`);
 }
 
-// Re-tenta somente as faixas marcadas com erro.
+// Retry is selection-blind on purpose: every track without a link (or marked as
+// failed) is tried again, checked or not. Owned tracks stay out — they are not
+// part of this run.
 async function retentarFalhas() {
   if (window.__zbBatchRunning) { mostrarToast('already running'); return; }
   window.__zbBatchRunning = true;
 
-  const falhas = musicasGlobal.filter(m => m.erroYt);
+  const falhas = musicasGlobal.filter(m => !m.jaTenho && (m.erroYt || !m.ytUrl));
   if (!falhas.length) {
     window.__zbBatchRunning = false;
     return mostrarToast('no failed tracks to retry!');
@@ -2111,6 +2262,7 @@ async function retentarFalhas() {
   let feitas = 0;
   zbProgressoMostrar('links', 'retrying failed links', `0/${falhas.length}`);
   descartesFiltro = 0;
+  mostrarStatusPlano(`retrying ${falhas.length} failed tracks...`);
 
   for (const m of falhas) {
     status.innerText = `retrying (${feitas}/${falhas.length}): ${m.titulo}`;
@@ -2122,8 +2274,13 @@ async function retentarFalhas() {
         aplicarLinkYt(m, res, usarYtMusic);
         log(`[ok] [retry] faixa #${m.num} link encontrado: ${m.ytUrl}`);
         enfileirarDownloadAuto(m);
+      } else {
+        // nothing accepted: the track has to keep its failed state, otherwise the
+        // retry itself would hide it from the next run
+        m.erroYt = true;
       }
     } catch (e) {
+      m.erroYt = true;
       log(`[err] retry faixa #${m.num}: ${e.message}`);
     }
 
@@ -2134,21 +2291,25 @@ async function retentarFalhas() {
   }
 
   zbProgressoEsconder('links');
-  const restantes = musicasGlobal.filter(m => m.erroYt).length;
-  status.innerText = `retry complete (${falhas.length - restantes} ok, ${restantes} failed)`;
+  const restantes = musicasGlobal.filter(m => !m.jaTenho && m.erroYt).length;
+  mostrarStatusPlano(`retry complete (${falhas.length - restantes} ok, ${restantes} failed)`);
   salvarLinkCache();
   mostrarToast(`retried ${falhas.length} tracks`);
   if (descartesFiltro > 0) mostrarToast(`${descartesFiltro} videos discarded by title filter`);
   window.__zbBatchRunning = false;
 }
 
-// Limpa todos os links gerados (com confirmação).
+// Destructive on purpose, so the modal spells out what is lost: the links, the
+// picks and the cache entries behind them.
 async function resetarLinks() {
   if (!musicasGlobal.length) return mostrarToast('no playlist loaded!');
 
+  const comLink = musicasGlobal.filter(m => m.ytUrl).length;
+  if (!comLink) return mostrarToast('no links to reset in this playlist');
+
   const confirmado = await window.showCustomModal({
-    title: 'reset links',
-    message: `clear all generated links for "${nomePlaylist}"?`
+    title: 'reset links?',
+    message: `this clears the ${comLink} generated link(s) of "${nomePlaylist}".\n\nthe youtube links, the chosen video details (title, channel, art track, artist/title warnings) and the saved cache for these tracks are deleted. the tracks stay selected.\n\nyou will need to run generate links again to get them back.`
   });
 
   if (!confirmado) return;
@@ -2211,17 +2372,121 @@ function escanearPasta() {
   if (input) input.click();
 }
 
+// ---- owned files run through the same pill editor as the exclude keywords:
+// one pill per local file name, x removes it, enter adds what is typed.
+let ownedFiles = [];
+
+// A file name keeps its spaces and accents (it is a file, not a keyword), so the
+// keyword normalizer is not reused here. Only the extension and the runs of
+// whitespace go.
+function normalizarArquivoLocal(valor) {
+  return String(valor == null ? '' : valor)
+    .replace(/\.[a-z0-9]{2,5}$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function renderPillsOwned() {
+  const box = document.getElementById('ownedPillsBox');
+  const input = document.getElementById('exclusionInput');
+  if (!box || !input) return;
+
+  box.querySelectorAll('.pill').forEach(pill => pill.remove());
+
+  ownedFiles.forEach(nome => {
+    const pill = document.createElement('span');
+    pill.className = 'pill';
+    pill.textContent = nome;
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'pill-x';
+    remove.setAttribute('aria-label', `remove ${nome}`);
+    remove.innerHTML = '<i class="ph ph-x" aria-hidden="true"></i>';
+    remove.addEventListener('click', () => removerOwned(nome));
+
+    pill.appendChild(remove);
+    box.insertBefore(pill, input);
+  });
+
+  const count = document.getElementById('ownedCount');
+  if (count) {
+    count.textContent = ownedFiles.length
+      ? `${ownedFiles.length} local file${ownedFiles.length > 1 ? 's' : ''} listed. x removes one.`
+      : 'enter adds a file name. scan folder fills it from disk.';
+  }
+}
+
+function adicionarOwned(lista) {
+  let mudou = false;
+
+  [].concat(lista).forEach(bruto => {
+    const nome = normalizarArquivoLocal(bruto);
+    if (!nome) return;
+    // same file scanned twice must not become two pills
+    if (ownedFiles.some(n => n.toLowerCase() === nome.toLowerCase())) return;
+    ownedFiles.push(nome);
+    mudou = true;
+  });
+
+  if (mudou) renderPillsOwned();
+  return mudou;
+}
+
+function removerOwned(nome) {
+  const antes = ownedFiles.length;
+  ownedFiles = ownedFiles.filter(n => n !== nome);
+  if (ownedFiles.length === antes) return;
+
+  renderPillsOwned();
+  const input = document.getElementById('exclusionInput');
+  if (input) input.focus();
+}
+
+// enter or comma commits; a pasted block splits on newlines and commas
+function ownedCommitInput() {
+  const input = document.getElementById('exclusionInput');
+  if (!input || !input.value.trim()) return;
+
+  const texto = input.value;
+  input.value = '';
+  adicionarOwned(texto.split(/[,;\n]/));
+}
+
+function ownedKeydown(ev) {
+  if (ev.key === 'Enter' || ev.key === ',') {
+    ev.preventDefault();
+    ownedCommitInput();
+    return;
+  }
+
+  if (ev.key === 'Backspace' && !ev.target.value && ownedFiles.length) {
+    ev.preventDefault();
+    removerOwned(ownedFiles[ownedFiles.length - 1]);
+  }
+}
+
+function ownedPaste(ev) {
+  const dados = ev.clipboardData || window.clipboardData;
+  const texto = dados ? dados.getData('text') : '';
+  if (!texto || !/[,;\n]/.test(texto)) return;
+
+  ev.preventDefault();
+  adicionarOwned(texto.split(/[,;\n]/));
+}
+
 function onPastaSelecionada(event) {
   const files = event.target.files;
   if (!files || !files.length) return;
 
   const nomes = [];
   for (let i = 0; i < files.length; i++) {
-    nomes.push(files[i].name.replace(/\.[^/.]+$/, ''));
+    nomes.push(files[i].name);
   }
 
-  const textarea = document.getElementById('exclusionInput');
-  if (textarea) textarea.value = nomes.join('\n');
+  // the scan adds to the list instead of replacing it: a second folder must not
+  // wipe the pills the user typed by hand
+  adicionarOwned(nomes);
 
   log(`[info] pasta escaneada: ${nomes.length} arquivos locais.`);
   mostrarToast(`scanned ${nomes.length} local files`);
@@ -2232,12 +2497,9 @@ function onPastaSelecionada(event) {
 // Marca (sem apagar nada) as faixas que já existem na biblioteca local.
 function aplicarFiltroExclusao() {
   if (!musicasGlobal.length) return mostrarToast('no playlist loaded!');
+  if (!ownedFiles.length) return mostrarToast('type a file name or scan a folder first!');
 
-  const textarea = document.getElementById('exclusionInput');
-  const bruto = textarea ? textarea.value : '';
-  if (!bruto.trim()) return mostrarToast('paste file names or scan a folder first!');
-
-  const nomes = bruto.split(/\r?\n/).map(normalizarNome).filter(Boolean);
+  const nomes = ownedFiles.map(normalizarNome).filter(Boolean);
   if (!nomes.length) return mostrarToast('no valid names found!');
 
   let marcadas = 0;
@@ -2259,14 +2521,18 @@ function aplicarFiltroExclusao() {
   mostrarToast(marcadas ? `marked ${marcadas} tracks as owned` : 'no owned tracks matched');
 }
 
-// Exporta a seleção como "artista - titulo | url".
-function copiarListaFormatada() {
+// Exporta a seleção como "artista - titulo | url". The single copy action of the
+// export list: it replaces the old auto-copy loop.
+function copiarTudo() {
   const faixas = musicasGlobal.filter(m => m.selecionada && m.ytUrl);
   if (!faixas.length) return mostrarToast('no generated links for selected tracks!');
 
   const texto = faixas.map(m => `${m.artista} - ${m.titulo} | ${m.ytUrl}`).join('\n');
-  window.copyText(texto, 'formatted list copied!');
+  window.copyText(texto, `copied ${faixas.length} tracks!`);
 }
+
+// The export block now folds through marcarRecolhivel() (iniciarRecolhiveis),
+// which owns both the click and the hover. Nothing to do from the markup.
 
 function baixarCsv() {
   const faixas = musicasGlobal.filter(m => m.selecionada);

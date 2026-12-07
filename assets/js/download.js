@@ -102,7 +102,10 @@ function agenteAbertoNoDom() {
   return !!(body && !body.hidden);
 }
 
-function setAgenteAberto(aberto, persistir = true) {
+// Click and hover are owned by marcarRecolhivel() (iniciarRecolhiveis in
+// extractor.js, which runs on DOMContentLoaded before this init). The saved
+// choice is pushed into that state here, and the storage key keeps its meaning.
+function setAgenteAberto(aberto) {
   const body = document.getElementById('agentBody');
   const btn = document.getElementById('btnAgentToggle');
 
@@ -114,18 +117,6 @@ function setAgenteAberto(aberto, persistir = true) {
     const icon = btn.querySelector('i');
     if (icon) icon.className = aberto ? 'ph ph-caret-up' : 'ph ph-caret-down';
   }
-
-  if (persistir) {
-    try {
-      localStorage.setItem(ZB_AGENT_OPEN_KEY, aberto ? '1' : '0');
-    } catch (e) {
-      // storage blocked: the card just starts collapsed next time
-    }
-  }
-}
-
-function toggleAgentBody() {
-  setAgenteAberto(!agenteAbertoNoDom());
 }
 
 // ==========================================
@@ -208,7 +199,13 @@ function renderAgentStatus() {
   }
 
   const travar = !suportado || (!zbAgentOnline && !zbDownloading);
-  if (btnDl) btnDl.disabled = travar;
+  if (btnDl) {
+    btnDl.disabled = travar;
+    // disabled says nothing by itself: the reason goes on the tooltip
+    const motivo = suportado && zbAgentOnline ? '' : (plataformaSuportada() ? 'agent offline' : 'desktop only');
+    if (motivo) btnDl.dataset.tip = motivo;
+    else delete btnDl.dataset.tip;
+  }
   if (btnFolder) btnFolder.disabled = !suportado || !zbAgentOnline;
   if (btnPaste) btnPaste.disabled = !suportado;
   if (btnConnect) btnConnect.disabled = !suportado;
@@ -779,7 +776,7 @@ window.zbInitDownloadAgent = function () {
   } catch (e) {
     estadoAgente = null;
   }
-  setAgenteAberto(estadoAgente === '1' || (estadoAgente === null && !tokenAgente()), false);
+  setAgenteAberto(estadoAgente === '1' || (estadoAgente === null && !tokenAgente()));
 
   renderFolderInfo();
   renderAgentStatus();

@@ -119,6 +119,97 @@ window.showCustomModal = function ({ title = 'confirmation', message = '', isPro
 };
 
 // ==========================================
+// COLLAPSIBLE PANELS
+// ==========================================
+// One contract for every collapsible block on the page:
+//   body    the element that folds (hidden attribute)
+//   area    the clickable card. While collapsed, a click anywhere on it opens it
+//   btn     the caret button, which also closes it again
+// No hover and no timer: nothing expands or collapses on its own. Once open the
+// panel stays open until the caret is clicked, so a click inside the content
+// (a pill, a field) never folds the thing the user is working in.
+
+// The fold is animated by a wrapper (.zb-fold) that goes 0fr -> 1fr, which is the
+// one grid trick that animates to the content height without measuring it. The
+// body is moved inside that wrapper on setup, so the markup stays plain.
+const ZB_FOLD_MS = 260;
+
+// handler(el, aberto) runs on every state change, so the page can re-measure.
+function marcarRecolhivel({ body, area, btn, aberto = true, handler = null }) {
+  if (!body) return null;
+
+  // wrap once: <div class="zb-fold"><div class="zb-fold-inner">body</div></div>
+  let fold = body.closest('.zb-fold');
+  if (!fold) {
+    fold = document.createElement('div');
+    fold.className = 'zb-fold';
+    const inner = document.createElement('div');
+    inner.className = 'zb-fold-inner';
+    body.parentNode.insertBefore(fold, body);
+    fold.appendChild(inner);
+    inner.appendChild(body);
+  }
+
+  // the body keeps its own [hidden] state for assistive tech and for any code
+  // that still reads it, but the fold class is what animates
+  let fimTimer = null;
+  const estado = { aberto: true };
+  const clicavel = area || fold.parentElement;
+
+  const pintar = (abertoAgora) => {
+    const antes = estado.aberto;
+    estado.aberto = abertoAgora;
+
+    if (fimTimer) { clearTimeout(fimTimer); fimTimer = null; }
+
+    fold.classList.toggle('is-open', abertoAgora);
+
+    if (abertoAgora) {
+      // visible before the height starts growing, so the content is painted
+      body.hidden = false;
+    } else {
+      // hiding only after the fold finished, otherwise it would snap shut
+      fimTimer = setTimeout(() => {
+        fimTimer = null;
+        if (!estado.aberto) body.hidden = true;
+      }, ZB_FOLD_MS);
+    }
+
+    // the collapsed card reads as a button: the whole area is clickable then
+    if (clicavel) clicavel.classList.toggle('is-collapsed', !abertoAgora);
+
+    if (btn) {
+      btn.setAttribute('aria-expanded', abertoAgora ? 'true' : 'false');
+      const icone = btn.querySelector('i');
+      if (icone) icone.className = abertoAgora ? 'ph ph-caret-up' : 'ph ph-caret-down';
+    }
+
+    if (antes !== abertoAgora && typeof handler === 'function') handler(body, abertoAgora);
+  };
+
+  // collapsed + click anywhere on the card = open. Open + click = nothing: the
+  // body is a working area, not a toggle.
+  if (clicavel) {
+    clicavel.addEventListener('click', (ev) => {
+      if (estado.aberto) return;
+      // the caret keeps its own job (it closes); a click on it must not reopen
+      if (btn && btn.contains(ev.target)) return;
+      pintar(true);
+    });
+  }
+
+  if (btn) {
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      pintar(!estado.aberto);
+    });
+  }
+
+  pintar(aberto);
+  return estado;
+}
+
+// ==========================================
 // SHARED DOM / TEXT HELPERS
 // ==========================================
 

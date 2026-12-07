@@ -1,6 +1,42 @@
 /* components: every reusable surface of the console.
    plain classes, square corners, solid edges, no blur anywhere. */
 
+/* ---- collapsible cards ----------------------------------------------
+   Nothing opens on hover any more. A collapsed card opens with a click anywhere
+   on it (the script adds .is-collapsed), and only the caret closes it again.
+
+   The fold itself is a wrapper injected by the script: 0fr -> 1fr animates to
+   the natural content height without measuring anything, and the inner block
+   has min-height 0 so the row can actually collapse. */
+
+.zb-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--t-fold);
+}
+.zb-fold.is-open { grid-template-rows: 1fr; }
+.zb-fold-inner { min-height: 0; overflow: hidden; }
+
+/* the closed card is one clickable strip: pointer + a quiet edge feedback, but
+   only the card as a whole, never the controls inside it */
+.card.is-collapsed { cursor: var(--cursor-hand); }
+.card.is-collapsed:hover { border-color: var(--border-strong); }
+/* the export block sits inside a card that stays a working area, so only its
+   toggle row becomes the click target while collapsed */
+#exportRow.is-collapsed { cursor: var(--cursor-hand); }
+.plate-toggle {
+  margin-left: auto;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  font-size: 0.8rem;
+}
+/* the readout already pushes itself right, so the toggle just follows it */
+.plate-head .plate-toggle { margin-left: var(--space-2); }
+
+/* accent on the head reads as attention, never as a panel fill */
+#filterCard.is-collapsed { border-color: var(--line-2); }
+
 /* ---- plates (panel surfaces) ----------------------------------------- */
 
 .card {
@@ -23,8 +59,13 @@
   margin-bottom: var(--space-3);
   min-height: 20px;
 }
+/* plate titles are one type everywhere: the h2 of a plate head, and the
+   .section-title of a card whose head is a plain .list-header (agent, tools,
+   admin). Without this the bare h2 would keep the browser's 24px default. */
 .plate-head h2,
-.plate-head .section-title {
+.plate-head .section-title,
+.list-header .section-title,
+h2.section-title {
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -60,7 +101,7 @@
 
 /* ---- buttons --------------------------------------------------------- */
 
-button { font: inherit; cursor: pointer; }
+button { font: inherit; cursor: var(--cursor-hand); }
 
 /* secondary: the default button on any plate */
 .btn-sec {
@@ -79,7 +120,7 @@ button { font: inherit; cursor: pointer; }
 }
 .btn-sec:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); background: var(--card-bg-2); }
 .btn-sec:active:not(:disabled) { background: var(--line); }
-.btn-sec:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-sec:disabled { opacity: 0.4; cursor: var(--cursor-blocked); }
 .btn-sec i { font-size: 0.95rem; }
 
 /* primary action: the one solid accent plate on the page */
@@ -101,7 +142,7 @@ button { font: inherit; cursor: pointer; }
 }
 .btn-primary:hover:not(:disabled) { background: #7dffc7; }
 .btn-primary:active:not(:disabled) { background: #2ee09a; }
-.btn-primary:disabled { background: transparent; color: var(--text-mute); border-color: var(--line-2); cursor: not-allowed; }
+.btn-primary:disabled { background: transparent; color: var(--text-mute); border-color: var(--line-2); cursor: var(--cursor-blocked); }
 .btn-primary i { font-size: 1rem; }
 
 /* destructive outline */
@@ -159,7 +200,7 @@ button { font: inherit; cursor: pointer; }
 .icon-square:hover:not(:disabled),
 .agent-toggle:hover,
 .copy-btn:hover { color: var(--primary); border-color: var(--primary); }
-.icon-square:disabled { opacity: 0.4; cursor: not-allowed; }
+.icon-square:disabled { opacity: 0.4; cursor: var(--cursor-blocked); }
 
 /* toolbar switch: latched state carried by aria-pressed */
 .tool-switch {
@@ -290,7 +331,7 @@ button { font: inherit; cursor: pointer; }
   padding: 5px 6px;
   background: var(--plate);
   border: var(--border-width) solid var(--border-strong);
-  cursor: text;
+  cursor: var(--cursor-text);
 }
 .pill-box:focus-within { border-color: var(--primary); }
 .pill {
@@ -340,7 +381,7 @@ button { font: inherit; cursor: pointer; }
   transition: border-color var(--t-fast);
 }
 .yt-music-toggle:hover { border-color: var(--line-2); }
-.yt-music-toggle label { font-size: var(--text-xs); color: var(--text-dim); cursor: pointer; }
+.yt-music-toggle label { font-size: var(--text-xs); color: var(--text-dim); cursor: var(--cursor-hand); }
 .yt-music-toggle input { margin: 0; }
 
 /* checkbox + text inside a runtime modal */
@@ -351,7 +392,7 @@ button { font: inherit; cursor: pointer; }
   margin: var(--space-3) 0;
   font-size: var(--text-xs);
   color: var(--text-dim);
-  cursor: pointer;
+  cursor: var(--cursor-hand);
 }
 
 /* ---- state badges ---------------------------------------------------- */
@@ -383,7 +424,7 @@ button { font: inherit; cursor: pointer; }
 /* link state: none -> failed -> resolved */
 .yt-badge.ok { color: var(--ok); border-color: var(--ok); }
 .yt-badge.ok:hover { background: var(--ok); color: var(--primary-ink); }
-.yt-badge.err { color: var(--err); border-color: var(--err); background: var(--err-soft); cursor: pointer; }
+.yt-badge.err { color: var(--err); border-color: var(--err); background: var(--err-soft); cursor: var(--cursor-hand); }
 .yt-badge.err:hover { background: var(--err); color: var(--plate); }
 
 /* download state */
@@ -479,7 +520,7 @@ button { font: inherit; cursor: pointer; }
   color: var(--text-dim);
   background: var(--plate);
   border: var(--border-width) solid var(--line);
-  cursor: pointer;
+  cursor: var(--cursor-hand);
   transition: color var(--t-fast), border-color var(--t-fast);
 }
 .zarbig-opt-item:hover { color: var(--text); border-color: var(--primary); }
