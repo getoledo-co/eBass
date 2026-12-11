@@ -641,12 +641,27 @@ function trackScParaFaixa(t) {
 }
 
 async function buscarPlaylistSc(alvo) {
-  const res = await fetchRapido(`https://r.jina.ai/${alvo.url}`, {
-    headers: { 'X-Return-Format': 'html' },
-    referrerPolicy: 'no-referrer'
-  }, SC_TIMEOUT_MS);
+  let html = '';
 
-  const dados = lerHidratacaoSc(await res.text());
+  // the worker hands the page raw, same as it hands the api json; jina stays as
+  // the fallback for when the worker is down or refuses this origin
+  if (proxyScDisponivel()) {
+    try {
+      html = await buscarViaProxy(alvo.url);
+    } catch (e) {
+      log(`[warn] [soundcloud] proxy falhou na página (${e.message}); tentando jina.`);
+    }
+  }
+
+  if (!html) {
+    const res = await fetchRapido(`https://r.jina.ai/${alvo.url}`, {
+      headers: { 'X-Return-Format': 'html' },
+      referrerPolicy: 'no-referrer'
+    }, SC_TIMEOUT_MS);
+    html = await res.text();
+  }
+
+  const dados = lerHidratacaoSc(html);
   if (!dados) throw new Error('soundcloud page without track data (private, deleted or blocked)');
 
   // the page also carries the api client id: keep it, so the playlist request does
