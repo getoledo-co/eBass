@@ -440,6 +440,10 @@ uppercase, `0.08em`, tabular, 1px `--line-2`, transparent.
 |---|---|---|
 | `.yt-badge` | no link yet | `--text-mute` |
 | `.yt-badge.ok` | link resolved (it is an `<a>`) | `--ok` border + text, fills on hover |
+
+The resolved badge is labelled with its provider — `yt link` or `sc link`
+(`m.linkSource`) — so a soundcloud permalink is never mistaken for a youtube one.
+The readout under the row swaps `video:` for `source:` on the same condition.
 | `.yt-badge.err` | search failed, clickable retry | `--err` border, `--err-soft` fill |
 | `.dl-badge.ok` / `.warn` / `.err` / `.is-downloading` | download state | `--ok` / `--warn` / `--err` / `--primary` |
 | `.owned-badge` | already owned | dashed border = "outside this run" |

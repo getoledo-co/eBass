@@ -126,6 +126,9 @@ let isAdmin = false;
 // true when the list came from a youtube/youtube music playlist link: every track
 // already carries its exact link, so generate links is a downgrade and warns first
 let playlistYtOrigem = false;
+// true when the list came from a soundcloud set or track: every entry already
+// carries its own permalink, so `generate links` is an opt-in upgrade to youtube
+let playlistScOrigem = false;
 
 // ==========================================
 // ADMIN MODE (same scheme as sets.js)
@@ -811,9 +814,24 @@ function lerLinkYt(m) {
   };
 }
 
-// Single place that writes a resolved video into a track and mirrors it to the
-// link cache, so a later load of the same track skips the search.
+// Single place that writes a resolved link into a track. The youtube path also
+// mirrors the pick to the link cache; the soundcloud path does not, because its
+// permalink comes from the set itself, not from a search.
 function aplicarLinkYt(m, opt, usarYtMusic) {
+  // a soundcloud pick is not a search result: the permalink IS the link, there is
+  // nothing to cache and "yt music" does not apply
+  if (opt.provider === 'sc' && opt.url) {
+    m.ytUrl = opt.url;
+    m.ytTitle = opt.title || m.titulo;
+    m.ytChannel = opt.channelTitle || m.artista;
+    m.linkSource = 'soundcloud';
+    m.ytArt = false;
+    m.artistaOk = true;
+    m.tituloOk = true;
+    m.erroYt = false;
+    return;
+  }
+
   const prefixo = usarYtMusic ? "music.youtube.com" : "www.youtube.com";
 
   m.ytUrl = `https://${prefixo}/watch?v=${opt.id}`;
@@ -822,6 +840,7 @@ function aplicarLinkYt(m, opt, usarYtMusic) {
   m.ytArt = opt.artTrack === true || ehArtTrack(opt);
   m.artistaOk = artistaNoVideo(m, opt);
   m.tituloOk = tituloNoVideo(m, opt);
+  m.linkSource = 'youtube';
   m.erroYt = false;
 
   cachearLinkYt(m, opt);
@@ -1466,10 +1485,18 @@ async function extrair() {
     return;
   }
 
+  // a soundcloud set (or a single track) already carries its links: no search
+  const playlistSc = detectarSoundcloud(url);
+  if (playlistSc) {
+    salvarHistoricoUrl(url);
+    await carregarPlaylistSc(playlistSc, btn);
+    return;
+  }
+
   const id = getId(url);
 
   if (!id) {
-    falharStatus('invalid link: paste a spotify or youtube playlist url.');
+    falharStatus('invalid link: paste a spotify, youtube or soundcloud link.');
     return;
   }
 
@@ -1478,6 +1505,7 @@ async function extrair() {
 
   // spotify route: from here on the list is search-based again
   playlistYtOrigem = false;
+  playlistScOrigem = false;
 
   if (btn) { btn.disabled = true; btn.dataset.tip = 'loading...'; }
 
@@ -1519,10 +1547,12 @@ function criarObjetoMusica(num, tit, art) {
     titulo: limparTextoSpotify(tit),
     artista: limparTextoSpotify(art),
     selecionada: true,
-    ytUrl: null,
+    ytUrl: null,        // the resolved link, whatever the provider (see linkSource)
     ytTitle: null,
     ytChannel: null,
     ytArt: false,
+    scUrl: null,        // permalink from a soundcloud set: the fallback when youtube fails
+    linkSource: null,   // null | 'youtube' | 'soundcloud'
     artistaOk: true,
     tituloOk: true,
     dl: null,
@@ -1956,6 +1986,131 @@ async function carregarPlaylistYt(playlist, btn) {
   }
 }
 
+// ==========================================
+// SOUNDCLOUD SOURCE (no key, no backend)
+// ==========================================
+// The set page ships its tracks inside window.__sc_hydration, and r.jina.ai hands
+// that raw html back to a browser (soundcloud.com itself sends no CORS header, so
+// the page cannot be read directly). Same mechanism the spotify token uses: no
+// client_id, no oauth. A search on soundcloud has no such path and is not done.
+const SC_HOST = /^(?:www\.|m\.)?soundcloud\.com$/i;
+const SC_SET_PATH = /^\/[A-Za-z0-9_.-]+\/sets\/[A-Za-z0-9_.-]+$/;
+const SC_TRACK_PATH = /^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const SC_TIMEOUT_MS = 30000;
+
+// { kind: 'set' | 'track', url } or null. on.soundcloud.com short links are not
+// accepted: following that redirect needs CORS, which soundcloud does not send.
+function detectarSoundcloud(valor) {
+  const texto = String(valor || '').trim();
+  if (!texto) return null;
+
+  let alvo;
+  try { alvo = new URL(texto); } catch (e) { return null; }
+  if (!/^https?:$/i.test(alvo.protocol)) return null;
+  if (!SC_HOST.test(alvo.hostname)) return null;
+
+  const caminho = alvo.pathname.replace(/\/+$/, '');
+  if (SC_SET_PATH.test(caminho)) return { kind: 'set', url: `https://soundcloud.com${caminho}` };
+  if (SC_TRACK_PATH.test(caminho)) return { kind: 'track', url: `https://soundcloud.com${caminho}` };
+  return null;
+}
+
+// window.__sc_hydration = [...] carries the whole page state in one JSON array
+function lerHidratacaoSc(html) {
+  const bloco = String(html || '').match(/window\.__sc_hydration\s*=\s*(\[[\s\S]*?\]);?\s*<\/script>/);
+  if (!bloco) return null;
+  try { return JSON.parse(bloco[1]); } catch (e) { return null; }
+}
+
+function trackScParaFaixa(t) {
+  if (!t || !t.permalink_url) return null;
+  return {
+    titulo: t.title || 'untitled',
+    // the credited artist when soundcloud knows it, else the uploader
+    artista: (t.publisher_metadata && t.publisher_metadata.artist) || (t.user && t.user.username) || 'soundcloud',
+    url: t.permalink_url,
+    // policy BLOCK / streamable false: the link resolves, the agent cannot fetch it
+    tocavel: t.streamable !== false && t.policy !== 'BLOCK'
+  };
+}
+
+async function buscarPlaylistSc(alvo) {
+  const res = await fetchRapido(`https://r.jina.ai/${alvo.url}`, {
+    headers: { 'X-Return-Format': 'html' },
+    referrerPolicy: 'no-referrer'
+  }, SC_TIMEOUT_MS);
+
+  const dados = lerHidratacaoSc(await res.text());
+  if (!dados) throw new Error('soundcloud page without track data (private, deleted or blocked)');
+
+  const set = dados.find(d => d && d.hydratable === 'playlist');
+  const som = dados.find(d => d && d.hydratable === 'sound');
+  const setData = set && set.data;
+  const lista = (setData && Array.isArray(setData.tracks) && setData.tracks.length)
+    ? setData.tracks
+    : (som && som.data ? [som.data] : []);
+
+  const faixas = lista.map(trackScParaFaixa).filter(Boolean);
+  if (!faixas.length) throw new Error('soundcloud page with no playable tracks');
+
+  // the set reports its size; a short list means the html came truncated, and
+  // carregarPlaylistSc tells the user that (one warning, not two)
+  const total = Number(setData && setData.track_count) || 0;
+
+  return {
+    nome: (setData && setData.title) || (som && som.data && som.data.title) || 'soundcloud',
+    faixas: faixas,
+    // how many the set claims to have: the page only ships the first ones fully
+    total: total || faixas.length
+  };
+}
+
+async function carregarPlaylistSc(alvo, btn) {
+  if (btn) { btn.disabled = true; btn.dataset.tip = 'loading...'; }
+
+  try {
+    mostrarStatusPlano(alvo.kind === 'set' ? 'loading soundcloud set...' : 'loading soundcloud track...');
+    const dados = await buscarPlaylistSc(alvo);
+
+    nomePlaylist = dados.nome;
+    playlistYtOrigem = false;
+    playlistScOrigem = true;
+
+    const mudas = [];
+    musicasGlobal = dados.faixas.map((faixa, i) => {
+      const m = criarObjetoMusica(i + 1, faixa.titulo, faixa.artista);
+      // the set already carries the link: it arrives resolved, no search needed
+      m.scUrl = faixa.url;
+      aplicarLinkYt(m, { provider: 'sc', url: faixa.url, title: faixa.titulo, channelTitle: faixa.artista }, false);
+      if (!faixa.tocavel) mudas.push(m.num);
+      return m;
+    });
+
+    render();
+    // the page only ships the first tracks fully; saying "5 of 13" beats a list
+    // that silently looks complete
+    const lidas = musicasGlobal.length;
+    const total = dados.total || lidas;
+    if (total > lidas) {
+      mostrarStatusPlano(`${lidas} of ${total} tracks read · soundcloud only exposes the first ones`);
+      mostrarToast(`${lidas} of ${total} tracks read from soundcloud`);
+      log(`[warn] [soundcloud] ${total - lidas} faixa(s) do set vieram sem link no html (limite do soundcloud).`);
+    } else {
+      mostrarStatusPlano(`${lidas} tracks loaded with soundcloud links!`);
+    }
+    log(`[ok] [soundcloud] ${alvo.kind} "${dados.nome}": ${lidas} faixa(s) com link.`);
+    if (mudas.length) {
+      log(`[warn] [soundcloud] ${mudas.length} faixa(s) sem stream liberado (geo/bloqueio): ${mudas.join(', ')}.`);
+    }
+  } catch (e) {
+    playlistScOrigem = false;
+    falharStatus(`error: ${e.message}`);
+    log(`erro no soundcloud: ${e.message}`);
+  } finally {
+    if (btn) { btn.disabled = false; delete btn.dataset.tip; }
+  }
+}
+
 function atualizarContador() {
   const sel = musicasGlobal.filter(m => m.selecionada).length;
   const comYt = musicasGlobal.filter(m => m.selecionada && m.ytUrl).length;
@@ -2038,7 +2193,7 @@ function renderPlaceholderRows(total = 7) {
     </li>
   `).join('');
 
-  return `<li class="track-item empty">no playlist loaded yet. paste a spotify or youtube playlist link and hit load playlist.</li>${linhas}`;
+  return `<li class="track-item empty">no playlist loaded yet. paste a spotify, youtube or soundcloud link and hit load playlist.</li>${linhas}`;
 }
 
 // Keeps the ghost rows close to the height of a real track row (~47px): the
@@ -2085,7 +2240,10 @@ function render() {
   lista.innerHTML = filtradas.map(m => {
     let badgeYt = `<span class="yt-badge" id="badge-yt-${m.num}">no link</span>`;
     if (m.ytUrl) {
-      badgeYt = `<a href="${m.ytUrl}" target="_blank" class="yt-badge ok" onclick="event.stopPropagation()">yt link</a>`;
+      // the resolved link names its provider, so a soundcloud link is never read
+      // as a youtube one
+      const rotulo = m.linkSource === 'soundcloud' ? 'sc link' : 'yt link';
+      badgeYt = `<a href="${m.ytUrl}" target="_blank" class="yt-badge ok" onclick="event.stopPropagation()">${rotulo}</a>`;
     } else if (m.erroYt) {
       // hover report: every term tried and why nothing was accepted
       const relatorio = Array.isArray(m.diag) && m.diag.length ? m.diag.join('\n') : 'search failed';
@@ -2097,7 +2255,7 @@ function render() {
       // channel on its own line: a long video title must not hide it
       ytDetailsHtml = `
         <div class="yt-meta">
-          <span><span class="yt-meta-key">video:</span> ${window.escapeHtml(m.ytTitle)}</span>
+          <span><span class="yt-meta-key">${m.linkSource === 'soundcloud' ? 'source:' : 'video:'}</span> ${window.escapeHtml(m.ytTitle)}</span>
           <span><span class="yt-meta-key">channel:</span> ${window.escapeHtml(m.ytChannel)}</span>
         </div>
       `;
@@ -2363,6 +2521,14 @@ async function acharVideoAutomatico(m) {
 
   const escolhido = escolherMelhorResultado(m, await buscarResultados(m));
   if (!escolhido) {
+    // a soundcloud source already handed this track its permalink: going back to
+    // it beats a red row, and it costs no request at all
+    if (m.scUrl) {
+      registrarDiag(m, 'youtube: no approved candidate, back to the soundcloud link');
+      log(`[warn] faixa #${m.num} sem candidato no youtube; voltando ao link do soundcloud.`);
+      return { provider: 'sc', url: m.scUrl, title: m.ytTitle || m.titulo, channelTitle: m.ytChannel || m.artista };
+    }
+
     m.erroYt = true;
     registrarDiag(m, 'nenhum candidato passou em artista + título');
     log(`[warn] faixa #${m.num} sem candidato aprovado (artista/título).`);
@@ -2510,6 +2676,21 @@ async function buscarLinksYoutube() {
     }
   }
 
+  // a soundcloud source already gave every track its permalink: searching youtube
+  // is an upgrade, not a repair, so it asks before replacing them
+  if (playlistScOrigem) {
+    const seguir = await window.showCustomModal({
+      title: 'soundcloud links loaded',
+      message: `these tracks already carry their soundcloud link.\n\nsearching replaces them with youtube results. a track whose search fails comes back to its soundcloud link.`
+    });
+
+    if (!seguir) {
+      window.__zbBatchRunning = false;
+      log('[info] geração de links cancelada: a playlist do soundcloud já veio com os links.');
+      return;
+    }
+  }
+
   const btn = document.getElementById('btnYt');
   const status = document.getElementById('status');
   const usarYtMusic = document.getElementById('chkYtMusic').checked;
@@ -2555,7 +2736,9 @@ async function buscarLinksYoutube() {
         m.erroYt = true;
       }
     } catch (e) {
-      m.erroYt = true;
+      // the search broke, not the track: a soundcloud permalink is still valid
+      if (m.scUrl) aplicarLinkYt(m, { provider: 'sc', url: m.scUrl, title: m.ytTitle || m.titulo, channelTitle: m.ytChannel || m.artista }, usarYtMusic);
+      else m.erroYt = true;
       log(`erro fatal faixa #${m.num}: ${e.message}`);
     }
 

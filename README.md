@@ -11,6 +11,11 @@ minutes.
 
 - **matches on artist + title**, with a query suffix (`official audio`, `topic`) so
   the right upload wins over a bigger but wrong one
+- **soundcloud source**: a set or a single track link loads with its own
+  permalinks already attached. `generate links` is an opt-in upgrade to youtube,
+  and a track whose search fails keeps its soundcloud link instead of going red
+  (soundcloud only exposes the first tracks of a big set: the readout says how
+  many it could read)
 - **already-owned filter**: paste the filenames from your local crate and it unchecks
   what you already have
 - **keyword exclusion**: skip anything whose title **or channel** contains a word you

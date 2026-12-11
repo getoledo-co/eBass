@@ -45,8 +45,8 @@
     <div class="col-source">
       <section class="card">
         <div class="plate-head"><h2>source</h2></div>
-        <label class="field-label" for="url">spotify or youtube playlist link</label>
-        <input type="url" id="url" name="playlist-url" role="combobox" autocomplete="off" spellcheck="false" aria-label="spotify or youtube playlist link" aria-expanded="false" aria-controls="urlHistory" aria-autocomplete="list" placeholder="https://open.spotify.com/playlist/... or https://music.youtube.com/playlist?list=..." oninput="salvarUrlPlaylist()" />
+        <label class="field-label" for="url">spotify, youtube or soundcloud playlist link</label>
+        <input type="url" id="url" name="playlist-url" role="combobox" autocomplete="off" spellcheck="false" aria-label="spotify, youtube or soundcloud playlist link" aria-expanded="false" aria-controls="urlHistory" aria-autocomplete="list" placeholder="https://open.spotify.com/playlist/... · https://music.youtube.com/playlist?list=... · https://soundcloud.com/user/sets/..." oninput="salvarUrlPlaylist()" />
         <ul id="urlHistory" class="url-history" role="listbox" aria-label="recent links" hidden></ul>
         <button type="button" id="btnLoad" class="btn-primary" onclick="extrair()"><i class="ph ph-play" aria-hidden="true"></i> load playlist</button>
 
