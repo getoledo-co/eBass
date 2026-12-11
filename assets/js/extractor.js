@@ -1253,11 +1253,41 @@ function agendarSyncResultsCap() {
   });
 }
 
+// Fullscreen list: the results card is already the tallest plate on the page, so
+// fullscreen only pins it to the viewport and the list takes every pixel the
+// console leaves. No Fullscreen API on purpose: the card head stays reachable and
+// keeps the switch that opens and closes it, and Escape does the same.
+function alternarTelaCheia() {
+  const card = document.getElementById('resCard');
+  const btn = document.getElementById('btnExpand');
+  if (!card || !btn) return;
+
+  const ativo = !card.classList.contains('is-fullscreen');
+  card.classList.toggle('is-fullscreen', ativo);
+
+  // the switch is latched: aria-pressed carries the state, the glyph says which
+  // way the next click goes
+  btn.setAttribute('aria-pressed', ativo ? 'true' : 'false');
+  btn.setAttribute('aria-label', ativo ? 'exit fullscreen' : 'fullscreen list');
+  btn.dataset.tip = ativo ? 'exit fullscreen' : 'fullscreen list';
+  const icone = btn.querySelector('i');
+  if (icone) icone.className = ativo ? 'ph ph-arrows-in' : 'ph ph-arrows-out';
+
+  // the list height changed: the cap and the ghost rows follow it
+  agendarSyncResultsCap();
+}
+
 // Every collapsible block on the page goes through marcarRecolhivel(), so the
 // click-to-open rule is written once. Bodies that are not cards also re-measure
 // the results panel, because their height sets its cap.
 function iniciarRecolhiveis() {
-  const medir = () => agendarSyncResultsCap();
+  // a fold takes ZB_FOLD_MS to change the panel height, so the cap is measured on
+  // the state change and once more after the animation lands (a fold that opens
+  // the console shrinks the work area above it)
+  const medir = () => {
+    agendarSyncResultsCap();
+    setTimeout(agendarSyncResultsCap, ZB_FOLD_MS + 40);
+  };
 
   // title filter card: the whole card is the click target while collapsed
   const filterCard = document.getElementById('filterCard');
@@ -1359,6 +1389,13 @@ document.addEventListener('DOMContentLoaded', () => {
   // panel height changes with the viewport: re-measure the cap and the ghost rows
   // (the initial pass already happened inside render() above)
   window.addEventListener('resize', agendarSyncResultsCap);
+
+  // escape leaves the fullscreen list, the same way it leaves a modal
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const card = document.getElementById('resCard');
+    if (card && card.classList.contains('is-fullscreen')) alternarTelaCheia();
+  });
 
   // fonts and icons change the controls column height after first paint
   window.addEventListener('load', agendarSyncResultsCap);

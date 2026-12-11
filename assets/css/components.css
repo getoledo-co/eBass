@@ -201,6 +201,13 @@ button { font: inherit; cursor: var(--cursor-hand); }
 .agent-toggle:hover,
 .copy-btn:hover { color: var(--primary); border-color: var(--primary); }
 .icon-square:disabled { opacity: 0.4; cursor: var(--cursor-blocked); }
+/* latched icon button: the plate turns accent the way .tool-switch does, so a
+   switch that stays on (fullscreen list) reads from its own shape */
+.icon-square[aria-pressed="true"] {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: var(--primary-dim);
+}
 
 /* toolbar switch: latched state carried by aria-pressed */
 .tool-switch {
@@ -362,6 +369,9 @@ button { font: inherit; cursor: var(--cursor-hand); }
   background: var(--line);
   border: var(--border-width) solid var(--line-2);
   white-space: nowrap;
+  /* the chip is not a field: the I-beam of `.pill-box` stops at its edge, only
+     the x keeps the button hand cursor */
+  cursor: var(--cursor-arrow);
 }
 /* the label owns the leftover width: a value longer than the box is cut with an
    ellipsis instead of pushing the pill out of the box */

@@ -75,6 +75,7 @@
 
 .app-header {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--space-3);
   padding: 0 0 var(--space-3);
@@ -123,11 +124,13 @@
 }
 #btnAdminToggle.is-unlocked i { color: var(--admin); }
 
-/* the switches that live at the top edge (header gear, drawer close) would push
-   the shared tooltip off the viewport: they open downward and anchor to the
-   right edge of the button instead of centering */
+/* the switches that live at the top edge (header gear, drawer close, the expand
+   switch in the results head) would push the shared tooltip off the viewport,
+   and above them #resCard clips its children: they open downward and anchor to
+   the right edge of the button instead of centering */
 #btnAdminToggle::after,
-#btnAdminClose::after {
+#btnAdminClose::after,
+#btnExpand::after {
   top: calc(100% + 7px);
   bottom: auto;
   left: auto;
@@ -136,7 +139,8 @@
   transform-origin: top right;
 }
 #btnAdminToggle::before,
-#btnAdminClose::before {
+#btnAdminClose::before,
+#btnExpand::before {
   top: calc(100% + 2px);
   bottom: auto;
   left: auto;
@@ -146,11 +150,15 @@
 #btnAdminToggle:hover::after,
 #btnAdminToggle:focus-visible::after,
 #btnAdminClose:hover::after,
-#btnAdminClose:focus-visible::after { transform: translate(0, 0) scale(1); }
+#btnAdminClose:focus-visible::after,
+#btnExpand:hover::after,
+#btnExpand:focus-visible::after { transform: translate(0, 0) scale(1); }
 #btnAdminToggle:hover::before,
 #btnAdminToggle:focus-visible::before,
 #btnAdminClose:hover::before,
-#btnAdminClose:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
+#btnAdminClose:focus-visible::before,
+#btnExpand:hover::before,
+#btnExpand:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
 
 /* ---- layout: three zones ---------------------------------------------
    source (load the playlist) | results (the actual work) | settings
@@ -159,10 +167,16 @@
 
 main.layout {
   display: grid;
+  /* the work area takes whatever the header and the console leave: the document
+     itself never scrolls, every zone scrolls inside itself */
+  flex: 1 1 auto;
+  min-height: 0;
   grid-template-columns: 300px minmax(0, 1fr) 280px;
   grid-template-areas: "source results settings";
   gap: var(--space-3);
-  align-items: start;
+  /* stretch, not start: both side columns take the row height, so the results
+     card matches the viewport instead of growing with the settings column */
+  align-items: stretch;
 }
 .col-source,
 .col-controls,
@@ -176,9 +190,28 @@ main.layout {
 .col-results { grid-area: results; }
 .col-controls { grid-area: settings; }
 
+/* the two side columns scroll inside themselves; the list has its own scroller */
+.col-source,
+.col-controls { min-height: 0; overflow-y: auto; }
+
 /* results card takes the available column height, list scrolls inside it */
-main.layout.stretch-results .col-results { height: 100%; }
+main.layout.stretch-results .col-results { height: 100%; min-height: 0; }
 main.layout.stretch-results #resCard { height: var(--card-h, auto); }
+
+/* fullscreen list: the card owns the whole viewport. no Fullscreen API, so the
+   card head stays reachable and keeps the button that opens and closes it
+   (Escape does the same). z-index 3800 keeps it under the config drawer and the
+   modal, which must still open on top of it. opaque on purpose: the page behind
+   is not part of this view. */
+main.layout.stretch-results #resCard.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 3800;
+  height: auto;
+  background: var(--bg-base);
+  border-color: var(--line-2);
+}
+main.layout #resCard.is-fullscreen #lista.track-list { max-height: none; }
 
 /* ---- source zone: url + load ----------------------------------------- */
 
@@ -583,7 +616,9 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
 
 /* ---- console (debug log) -------------------------------------------- */
 
-#consolePlate.card { margin-top: var(--space-3); padding: 0; }
+/* the console is the last plate of the shell: it keeps its own height and the
+   work area shrinks above it when it opens */
+#consolePlate.card { flex: 0 0 auto; margin-top: var(--space-3); padding: 0; }
 #consolePlate .plate-head {
   margin: 0;
   padding: var(--space-2) var(--space-4);
@@ -615,6 +650,13 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
 
 /* 2 columns: results keeps the width, settings drop under the source */
 @media (max-width: 1180px) {
+  /* the one-viewport shell only fits the 3 column layout: back to normal flow,
+     where the document scrolls again */
+  html,
+  body { height: auto; }
+  body { display: block; overflow: visible; }
+  .col-source,
+  .col-controls { overflow: visible; }
   main.layout {
     grid-template-columns: 280px minmax(0, 1fr);
     grid-template-areas:

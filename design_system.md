@@ -306,6 +306,7 @@ gets trapped above the panels.
 | pointer light | `-1` |
 | tooltip `[data-tip]::after` / `::before` | `60` / `61` |
 | `.skip-link` (focused) | `3000` |
+| `#resCard.is-fullscreen` | `3800` |
 | `.admin-drawer-overlay` | `3900` |
 | `.admin-drawer` | `3901` |
 | `.custom-modal-overlay` | `4000` |
@@ -384,6 +385,8 @@ Rules: one `.btn-primary` per plate; it is `width: 100%` by default, so an inlin
 primary needs an explicit override. Disabled = 40% opacity (`.btn-sec`,
 `.icon-square`) or transparent with a `--text-mute` border (`.btn-primary`), and
 always `--cursor-blocked`. Icon-only buttons need `aria-label` **and** `data-tip`.
+A latched `.icon-square` (`aria-pressed="true"`) turns accent, the same way
+`.tool-switch` does; the fullscreen switch is the one in use today (§6.3).
 
 ### 5.5 Switch row
 
@@ -400,7 +403,9 @@ entry. Every pill grows (`flex: 1 1 auto`) so each line of the box ends at the
 same right edge whatever the label lengths are, and its two parts split that
 width: label against the left edge, `x` against the right one
 (`space-between`). The last line is completed by the input, which always takes
-the remaining space. A label longer than the box is cut with an ellipsis
+the remaining space. The chip itself is not a field: it carries
+`--cursor-arrow`, so the box I-beam stops at the pill edge, and only `.pill-x`
+keeps the button hand. A label longer than the box is cut with an ellipsis
 (`.pill-label`, `overflow: hidden` + `text-overflow: ellipsis`) instead of
 pushing the pill out; when (and only when) the label is cut, `criarPill()` puts
 the whole value in `data-full` on the first hover (`scrollWidth` vs `clientWidth`
@@ -440,9 +445,10 @@ uppercase `0.62rem` on `--primary` with `--primary-ink` text, and `::before`
 draws a 5px rotated square as the caret. It appears on `:hover` **and**
 `:focus-visible`, so keyboard users get it too. In `#trackToolbar` the first and
 last switch anchor their label inward instead of centering, so it never leaves
-the panel edge. `#btnAdminToggle` and `#btnAdminClose` sit on the top edge
-(header, drawer head), where a tooltip above the button would leave the
-viewport: those two open **downward**, right-aligned to the button.
+the panel edge. `#btnAdminToggle`, `#btnAdminClose` and `#btnExpand` sit on a top edge
+(header, drawer head, results head), where a tooltip above the button would leave
+the viewport — and `#resCard` clips its children anyway: those three open
+**downward**, right-aligned to the button.
 `#btnDlFolder` sits at the right end of `.res-footer`, inside `#resCard`, which
 clips its children: its label is right-aligned to the button for the same
 reason.
@@ -563,6 +569,14 @@ The results zone is deliberately second and widest: the eye lands on *generate
 links* without leaving the top of the page. Settings never sit in front of the
 work.
 
+The shell is one viewport tall: `html, body { height: 100% }`, `body` is a flex
+column with `overflow: hidden`, the header and the console keep their own height
+and `main.layout` (`flex: 1 1 auto; min-height: 0`) takes the rest. The grid row
+is `align-items: stretch`, so both side columns are as tall as the row and scroll
+inside themselves (`overflow-y: auto`); the results card matches the row. Above
+1180px the document itself never scrolls. Below it the shell is released back to
+normal flow and the page scrolls again (§6.4).
+
 ### 6.2 Empty vs loaded
 
 Empty: one field, one action, ghost rows keeping the panel shaped.
@@ -572,16 +586,33 @@ visible (inline style written by `updateToolsVisibility`).
 ### 6.3 Height contract of the results card
 
 `#resCard` is a flex column with `overflow: hidden` and a capped height
-(`--card-h`, measured by the JS in `stretch-results` mode). Only `#lista` scrolls:
+(`--card-h`, measured by the JS in `stretch-results` mode from the height of the
+stretched settings column). Only `#lista` scrolls:
 `#resCard > *:not(#lista) { flex: 0 0 auto; }` and
 `#lista { flex: 1; min-height: 200px; max-height: 56vh; overflow-y: auto }`.
 Any new child of the card must not be allowed to shrink, or the footer is clipped.
+
+Because a fold changes the panel height over `--t-fold`, `iniciarRecolhiveis()`
+measures twice: on the state change and again after `ZB_FOLD_MS`. Opening the
+console shrinks `main` and the card follows it.
+
+**Fullscreen list.** `#btnExpand` (in `.header-res`, `.icon-square` with
+`aria-pressed`) toggles `.is-fullscreen` on `#resCard` through
+`alternarTelaCheia()` (extractor.js). The card becomes `position: fixed; inset: 0`
+at z 3800, `height: auto`, opaque `--bg-base`, and the list drops its cap, so it
+owns the viewport minus the console. There is no Fullscreen API: the card head
+travels with it and keeps the switch, the icon flips
+`ph-arrows-out` → `ph-arrows-in`, `aria-label` and `data-tip` say
+`fullscreen list` / `exit fullscreen`, and Escape leaves the mode. Its tooltip
+opens downward like the header and drawer switches (§5.8), because `#resCard`
+clips its children.
 
 ### 6.4 Breakpoints
 
 | width | behaviour |
 |---|---|
-| ≤1180px | 2 columns: `source` + `settings` stack left, `results` keeps the right side; card height becomes auto, list capped at 56vh |
+| >1180px | one-viewport shell (§6.1): the document does not scroll; `source` and `settings` scroll inside themselves and only `#lista` scrolls in the results card |
+| ≤1180px | 2 columns: `source` + `settings` stack left, `results` keeps the right side; the shell is released (`html, body` height auto, `body` block, columns `overflow: visible`), card height becomes auto, list capped at 56vh |
 | ≤860px | single column, order source → results → settings; header wraps and the subtitle takes its own line |
 | ≤560px | page padding drops to `--space-3`; `h1` 1.3rem; readout and tools rows wrap; `.yt-meta` hidden; badge gap 2px; modal actions stack |
 | ≤720px | admin drawer body becomes one column |
@@ -657,6 +688,7 @@ has no function, or if one of the fixed selectors lost its CSS.
 
 Written by `core.js`: `zb-fold`, `zb-fold-inner`, `is-open`, `is-collapsed`,
 `toast` + `show`, `zb-progress` + `is-active`, `pointer-light` + `is-live`.
+Written by `extractor.js`: `is-fullscreen` on `#resCard` (§6.3).
 
 Read by JS (from `check-ui.mjs`): `main`, `.app-header`, `.col-controls`,
 `.stretch-results`, `.badges-container`, `.custom-modal-card`, `.pill`,
@@ -698,9 +730,10 @@ the same commit.
   **always** `aria-hidden="true"`; the accessible name lives on the button
   (`aria-label`) and the visible hint in `data-tip`.
 - Size comes from the component (`0.9rem`–`1rem`), never inline.
-- One icon per action, chosen from the existing vocabulary (29 icons in use):
-  `ph-arrow-counter-clockwise`, `ph-arrows-clockwise`, `ph-arrows-left-right`,
-  `ph-broom`, `ph-caret-down`, `ph-caret-up`, `ph-check-square`,
+- One icon per action, chosen from the existing vocabulary (31 icons in use):
+  `ph-arrow-counter-clockwise`, `ph-arrows-clockwise`, `ph-arrows-in`,
+  `ph-arrows-left-right`, `ph-arrows-out`, `ph-broom`, `ph-caret-down`,
+  `ph-caret-up`, `ph-check-square`,
   `ph-clipboard-text`, `ph-copy`, `ph-download-simple`, `ph-eraser`, `ph-export`,
   `ph-file-csv`, `ph-floppy-disk`, `ph-folder`, `ph-folder-open`, `ph-funnel`,
   `ph-gear`, `ph-link`, `ph-list-checks`,

@@ -204,13 +204,23 @@ input, textarea, [contenteditable] { cursor: var(--cursor-text); }
 @keyframes zb-spin { to { transform: rotate(360deg); } }
 .ph-spin { display: inline-block; animation: zb-spin 1s linear infinite; }
 
+/* the page is one viewport tall: header, work area and console split it between
+   them, and each zone scrolls inside itself (see app.css). nothing scrolls the
+   document while the shell is on; below 1180px it is released back to normal
+   flow, where the page scrolls again. */
+html,
+body { height: 100%; }
+
 body {
   background:
     radial-gradient(1200px 620px at 78% -10%, var(--bg-tint-2) 0%, transparent 70%),
     radial-gradient(900px 520px at 8% 105%, var(--bg-tint-1) 0%, transparent 65%),
     var(--bg-base);
   background-attachment: fixed;
-  min-height: 100vh;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   color: var(--text);
   padding: var(--space-4) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
   line-height: 1.45;

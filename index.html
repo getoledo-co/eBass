@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#070908">
-  <meta name="description" content="get youtube links for every track in a spotify playlist.">
+  <meta name="description" content="get youtube links for every track in a playlist.">
   <meta property="og:title" content="eBass">
-  <meta property="og:description" content="get youtube links for every track in a spotify playlist.">
+  <meta property="og:description" content="get youtube links for every track in a playlist.">
   <meta property="og:type" content="website">
   <title>eBass</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23070908'/%3E%3Crect x='14' y='30' width='10' height='40' fill='%234dffb0'/%3E%3Crect x='30' y='20' width='10' height='60' fill='%234dffb0'/%3E%3Crect x='46' y='36' width='10' height='28' fill='%234dffb0'/%3E%3Crect x='62' y='24' width='10' height='52' fill='%234dffb0'/%3E%3C/svg%3E">
@@ -34,7 +34,6 @@
 
   <header class="app-header">
     <h1>ebass</h1>
-    <p>get your playlists downloaded</p>
     <div class="header-plate">
       <button id="btnAdminToggle" class="icon-square" onclick="toggleAdminMode()" aria-expanded="false" aria-controls="adminCard" aria-label="config" data-tip="config"><i class="ph ph-gear" aria-hidden="true"></i></button>
     </div>
@@ -62,6 +61,7 @@
           <strong id="pTitle">playlist</strong>
           <div id="status" role="status" aria-live="polite"></div>
           <span id="selCount">0 selected</span>
+          <button type="button" id="btnExpand" class="icon-square" aria-pressed="false" aria-label="fullscreen list" data-tip="fullscreen list" onclick="alternarTelaCheia()"><i class="ph ph-arrows-out" aria-hidden="true"></i></button>
         </div>
 
         <div class="res-tools">
