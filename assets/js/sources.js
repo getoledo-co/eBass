@@ -693,12 +693,46 @@ async function buscarPlaylistSc(alvo) {
   };
 }
 
+// A set read in the last 12 h comes from localStorage: no page, no api, instant.
+const SC_SET_TTL_MS = 12 * 60 * 60 * 1000;
+
+function lerCacheSetSc(url) {
+  try {
+    const raw = localStorage.getItem('zb_sc_set_' + url);
+    if (!raw) return null;
+    const dados = JSON.parse(raw);
+    if (!dados || !dados.exp || dados.exp < Date.now()) return null;
+    if (!Array.isArray(dados.faixas) || !dados.faixas.length) return null;
+    return dados;
+  } catch (e) {
+    return null;
+  }
+}
+
+function salvarCacheSetSc(url, dados) {
+  if (!dados || !Array.isArray(dados.faixas) || !dados.faixas.length) return;
+  try {
+    localStorage.setItem('zb_sc_set_' + url, JSON.stringify({
+      exp: Date.now() + SC_SET_TTL_MS,
+      nome: dados.nome,
+      faixas: dados.faixas,
+      total: dados.total || dados.faixas.length
+    }));
+  } catch (e) {
+    log(`[warn] [soundcloud] cache do set não salvo: ${e.message}`);
+  }
+}
+
 async function carregarPlaylistSc(alvo, btn) {
   if (btn) { btn.disabled = true; btn.dataset.tip = 'loading...'; }
 
   try {
     mostrarStatusPlano(alvo.kind === 'set' ? 'loading soundcloud set...' : 'loading soundcloud track...');
-    const dados = await buscarPlaylistSc(alvo);
+
+    // 12 h cache: reloading the same set must not hit the page or the api again
+    const cache = lerCacheSetSc(alvo.url);
+    const dados = cache || await buscarPlaylistSc(alvo);
+    if (cache) log(`[cache] [soundcloud] set "${dados.nome}" reaproveitado (${dados.faixas.length} faixas).`);
 
     nomePlaylist = dados.nome;
     playlistYtOrigem = false;
@@ -709,7 +743,7 @@ async function carregarPlaylistSc(alvo, btn) {
     // it is the only way to read a 60 track playlist. when the proxy is down the
     // hydrated slice stands and the readout says how many were read.
     let faixas = dados.faixas;
-    if (proxyScDisponivel() && dados.id) {
+    if (!cache && proxyScDisponivel() && dados.id) {
       try {
         const completas = await buscarFaixasDoSetSc(dados.id);
         if (completas.length > faixas.length) {
@@ -721,6 +755,8 @@ async function carregarPlaylistSc(alvo, btn) {
         log(`[warn] [soundcloud] set completo indisponível (${e.message}); ficando com ${faixas.length} faixa(s) do html.`);
       }
     }
+
+    if (!cache) salvarCacheSetSc(alvo.url, { ...dados, faixas: faixas });
 
     musicasGlobal = faixas.map((faixa, i) => {
       const m = criarObjetoMusica(i + 1, faixa.titulo, faixa.artista);
