@@ -426,6 +426,11 @@ suffixes in the config query group (`#cfgSuffixInput`). Both share
 `ligarPillBox()`, write to localStorage on every change and keep the same key
 contract: `enter`/`,` adds, `Backspace` on the empty field drops the last pill.
 
+The **already owned** list in playlist tools is not a pill editor: a scanned
+VirtualDJ folder can bring a thousand names, so that plate shows the count
+(`#ownedCount`) and `#btnOwnedView`, and the names open in the wide modal
+(§5.9). The input stays, so typing a name still adds to the same list.
+
 ### 5.7 Badges (state chips)
 
 One base shape for all six: inline-flex, min 22px, `2px 6px` padding, `0.62rem`
@@ -477,6 +482,16 @@ Behaviour contract: focus is parked on the card, the page behind goes `inert`,
 Escape maps to cancel (never confirm), focus returns to the opener on close, and
 the actions stack to one column at ≤560px.
 
+**Wide variant** (`.custom-modal-card.is-wide`) carries a list instead of a
+question: `max-width: 560px`, `max-height: min(70vh, 640px)`, flex column, single
+column of actions. `abrirListaOwned()` (extractor.js) builds it — title, count
+line, `.owned-list` (`flex: 1; min-height: 0; overflow-y: auto`) and a full width
+`close`. Each `.owned-item` is a name (ellipsis) plus a `pill-x` that calls
+`removerOwned()`; removing the last name closes the pop-up. Ids inside the panel
+are read with `querySelector` on the overlay, never with `getElementById`, so
+`check-ui.mjs` needs no whitelist entry for them. `.btn-modal-cancel` styles the
+close button, so a call site does not have to reuse one of the two modal ids.
+
 ### 5.10 Toast
 
 `.toast-container` is fixed bottom-center, `pointer-events: none`, column, and
@@ -501,6 +516,13 @@ unprompted, because it says "still working" when the percentage stalls).
 `data-kind="download"` switches label and fill to `--warn`, so a download run is
 distinguishable from a link run at a glance. `zbProgressoMostrar` /
 `zbProgressoAtualizar` / `zbProgressoEsconder` (extractor.js) are the only writers.
+
+The strip sits on the top edge, so the page moves down by its real height:
+`zbProgressoMostrar()` writes `--progress-h` on `body` and
+`.zb-progress.is-active ~ .app-header { padding-top: var(--progress-h, 0px) }`
+slides the header clear of it (`--t-base`). Show and hide both re-measure the
+results card cap — right away and once more after the slide, because the header
+takes height away from `main`.
 
 ### 5.12 Track row (`.track-item`)
 
@@ -527,6 +549,11 @@ distinguishable from a link run at a glance. `zbProgressoMostrar` /
 `--card-bg-2` plate under the list, `--space-3/4` padding, top hairline.
 Order is fixed: youtube-music switch → `#btnYt` (full width primary) → `.dl-row`
 (`#btnDl` grows, `#btnDlFolder` 30×30 icon) → `#dlFolderInfo` help line (ellipsis).
+
+While the agent is online `renderAgentStatus()` latches `.is-ready` on `#btnDl`:
+the label lifts from `--text-dim` to `--text`, and hover goes `--primary` on text
+and border with no fill — the same hover as `#btnDlFolder` beside it, so the
+action reads as available instead of dead.
 
 ### 5.14 Config drawer
 
@@ -697,7 +724,9 @@ has no function, or if one of the fixed selectors lost its CSS.
 
 Written by `core.js`: `zb-fold`, `zb-fold-inner`, `is-open`, `is-collapsed`,
 `toast` + `show`, `zb-progress` + `is-active`, `pointer-light` + `is-live`.
-Written by `extractor.js`: `is-fullscreen` on `#resCard` (§6.3).
+Written by `extractor.js`: `is-fullscreen` on `#resCard` (§6.3) and `is-wide` on
+the owned-files pop-up (§5.9).
+Written by `download.js`: `is-ready` on `#btnDl` (§5.13).
 
 Read by JS (from `check-ui.mjs`): `main`, `.app-header`, `.col-controls`,
 `.stretch-results`, `.badges-container`, `.custom-modal-card`, `.pill`,
@@ -739,13 +768,13 @@ the same commit.
   **always** `aria-hidden="true"`; the accessible name lives on the button
   (`aria-label`) and the visible hint in `data-tip`.
 - Size comes from the component (`0.9rem`–`1rem`), never inline.
-- One icon per action, chosen from the existing vocabulary (31 icons in use):
+- One icon per action, chosen from the existing vocabulary (32 icons in use):
   `ph-arrow-counter-clockwise`, `ph-arrows-clockwise`, `ph-arrows-in`,
   `ph-arrows-left-right`, `ph-arrows-out`, `ph-broom`, `ph-caret-down`,
   `ph-caret-up`, `ph-check-square`,
   `ph-clipboard-text`, `ph-copy`, `ph-download-simple`, `ph-eraser`, `ph-export`,
   `ph-file-csv`, `ph-floppy-disk`, `ph-folder`, `ph-folder-open`, `ph-funnel`,
-  `ph-gear`, `ph-link`, `ph-list-checks`,
+  `ph-gear`, `ph-link`, `ph-list-bullets`, `ph-list-checks`,
   `ph-pencil-simple`, `ph-play`, `ph-plug`, `ph-square`,
   `ph-terminal`, `ph-trash`, `ph-warning`, `ph-x`, `ph-youtube-logo`.
   A new concept needs a new icon; a new button does not.

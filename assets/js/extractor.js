@@ -69,6 +69,13 @@ function zbProgressoMostrar(tipo, rotulo, info) {
   if (track) track.setAttribute('aria-label', rotulo || 'task progress');
 
   zbProgressoAtualizar(tipo, 0, info);
+
+  // the strip sits on the very top edge, so the page moves down by its real
+  // height (it changes with the label). the results card is capped by JS, so the
+  // cap is measured again once the header has finished sliding.
+  document.body.style.setProperty('--progress-h', `${barra.offsetHeight}px`);
+  agendarSyncResultsCap();
+  setTimeout(agendarSyncResultsCap, 200);
 }
 
 function zbProgressoAtualizar(tipo, pct, info) {
@@ -96,6 +103,11 @@ function zbProgressoEsconder(tipo) {
   zbProgressoDono = null;
   barra.classList.remove('is-active');
   barra.setAttribute('aria-hidden', 'true');
+
+  // the header slides back up: same double measurement, in reverse
+  document.body.style.setProperty('--progress-h', '0px');
+  agendarSyncResultsCap();
+  setTimeout(agendarSyncResultsCap, 200);
 }
 
 // The retry badge is a span (same pattern as the other row badges): give it the
@@ -2826,23 +2838,108 @@ function normalizarArquivoLocal(valor) {
     .trim();
 }
 
+// The scan can bring a thousand names. A wall of pills is unreadable and makes
+// the plate grow without limit, so the plate shows one summary line and the names
+// live in a pop-up. The editor beside it keeps only its input: typing still adds.
 function renderPillsOwned() {
   const box = document.getElementById('ownedPillsBox');
   const input = document.getElementById('exclusionInput');
+  const btn = document.getElementById('btnOwnedView');
+  const count = document.getElementById('ownedCount');
   if (!box || !input) return;
 
+  // no pills here any more (the keyword editors still use them)
   box.querySelectorAll('.pill').forEach(pill => pill.remove());
 
-  ownedFiles.forEach(nome => {
-    box.insertBefore(criarPill(nome, () => removerOwned(nome)), input);
-  });
+  if (btn) btn.hidden = !ownedFiles.length;
 
-  const count = document.getElementById('ownedCount');
   if (count) {
     count.textContent = ownedFiles.length
-      ? `${ownedFiles.length} local file${ownedFiles.length > 1 ? 's' : ''} listed. x removes one.`
+      ? `${ownedFiles.length} local file${ownedFiles.length > 1 ? 's' : ''} listed.`
       : 'enter adds a file name. scan folder fills it from disk.';
   }
+}
+
+// The list itself, in a card sized so a thousand names scroll inside it instead
+// of growing it off the screen. Same contract as showCustomModal: overlay, the
+// page behind goes inert, Escape closes, focus returns to the button that opened
+// it. ids inside the pop-up are read through the overlay, never by getElementById.
+function abrirListaOwned() {
+  if (!ownedFiles.length) return;
+
+  const overlay = document.createElement('div');
+  overlay.className = 'custom-modal-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'ownedTitle');
+
+  overlay.innerHTML = `
+    <div class="custom-modal-card is-wide">
+      <h3 class="section-title" id="ownedTitle">local files</h3>
+      <p class="custom-modal-msg" data-owned-msg></p>
+      <ul class="owned-list" data-owned-list></ul>
+      <div class="custom-modal-actions">
+        <button type="button" id="ownedClose" class="btn-modal-cancel">close</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  const lista = overlay.querySelector('[data-owned-list]');
+  const msg = overlay.querySelector('[data-owned-msg]');
+  const card = overlay.querySelector('.custom-modal-card');
+
+  const pintar = () => {
+    if (msg) msg.textContent = `${ownedFiles.length} file${ownedFiles.length > 1 ? 's' : ''} listed. x removes one.`;
+    if (lista) {
+      lista.innerHTML = ownedFiles.map(nome => `
+        <li class="owned-item">
+          <span class="owned-name">${window.escapeHtml(nome)}</span>
+          <button type="button" class="pill-x" data-remove="${window.escapeHtml(nome)}" aria-label="remove ${window.escapeHtml(nome)}"><i class="ph ph-x" aria-hidden="true"></i></button>
+        </li>
+      `).join('');
+    }
+  };
+  pintar();
+
+  // focus goes back to whatever opened the pop-up, so the keyboard flow continues
+  const opener = document.activeElement;
+  const background = [document.querySelector('main'), document.querySelector('.app-header')].filter(Boolean);
+  background.forEach(el => el.setAttribute('inert', ''));
+
+  let fechado = false;
+  const fechar = () => {
+    if (fechado) return;
+    fechado = true;
+    document.removeEventListener('keydown', onKeydown);
+    background.forEach(el => el.removeAttribute('inert'));
+    overlay.remove();
+    if (opener && typeof opener.focus === 'function') opener.focus();
+  };
+
+  // escape is the expected way out of a dialog
+  const onKeydown = (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    fechar();
+  };
+  document.addEventListener('keydown', onKeydown);
+
+  overlay.querySelector('#ownedClose').addEventListener('click', fechar);
+  // clicking the dimmed area closes it; clicking inside the card does not
+  overlay.addEventListener('click', (ev) => { if (ev.target === overlay) fechar(); });
+
+  lista.addEventListener('click', (ev) => {
+    const alvo = ev.target.closest('[data-remove]');
+    if (!alvo) return;
+    removerOwned(alvo.dataset.remove);
+    if (!ownedFiles.length) return fechar();
+    pintar();
+  });
+
+  card.tabIndex = -1;
+  card.focus();
 }
 
 function adicionarOwned(lista) {
@@ -2903,21 +3000,28 @@ function ownedPaste(ev) {
   adicionarOwned(texto.split(/[,;\n]/));
 }
 
+// Only audio files count as "already owned". A VirtualDJ folder also carries
+// .vdjstems, cue sheets and artwork, and those never match a track title.
+const EXTENSOES_AUDIO = ['mp3', 'wav', 'flac', 'm4a', 'aac', 'aiff', 'aif', 'alac', 'ogg', 'oga', 'opus', 'wma'];
+const RE_EXTENSAO_AUDIO = new RegExp(`\\.(${EXTENSOES_AUDIO.join('|')})$`, 'i');
+
 function onPastaSelecionada(event) {
   const files = event.target.files;
   if (!files || !files.length) return;
 
   const nomes = [];
   for (let i = 0; i < files.length; i++) {
-    nomes.push(files[i].name);
+    const nome = files[i].name;
+    if (RE_EXTENSAO_AUDIO.test(nome)) nomes.push(nome);
   }
 
   // the scan adds to the list instead of replacing it: a second folder must not
-  // wipe the pills the user typed by hand
+  // wipe the names the user typed by hand
   adicionarOwned(nomes);
 
-  log(`[info] pasta escaneada: ${nomes.length} arquivos locais.`);
-  mostrarToast(`scanned ${nomes.length} local files`);
+  const ignorados = files.length - nomes.length;
+  log(`[info] pasta escaneada: ${nomes.length} arquivo(s) de audio${ignorados ? ` (${ignorados} ignorado(s))` : ''}.`);
+  mostrarToast(`scanned ${nomes.length} audio files${ignorados ? ` (${ignorados} ignored)` : ''}`);
 
   event.target.value = '';
 }

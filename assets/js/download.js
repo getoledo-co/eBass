@@ -210,6 +210,9 @@ function renderAgentStatus() {
   const travar = !suportado || (!zbAgentOnline && !zbDownloading);
   if (btnDl) {
     btnDl.disabled = travar;
+    // online means ready: the button reads as available and lights up on hover,
+    // the same way the folder picker beside it does
+    btnDl.classList.toggle('is-ready', !travar);
     // disabled says nothing by itself: the reason goes on the tooltip
     const motivo = suportado && zbAgentOnline ? '' : (plataformaSuportada() ? 'agent offline' : 'desktop only');
     if (motivo) btnDl.dataset.tip = motivo;

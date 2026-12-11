@@ -148,7 +148,10 @@
           <input type="text" id="exclusionInput" class="pill-input" placeholder="type a local file name" autocomplete="off" spellcheck="false" onkeydown="ownedKeydown(event)" onpaste="ownedPaste(event)" onblur="ownedCommitInput()">
         </div>
         <input type="file" id="scanFolderInput" webkitdirectory multiple style="display: none;">
-        <p class="help-text" id="ownedCount">enter adds a file name. scan folder fills it from disk.</p>
+        <div class="owned-head">
+          <p class="help-text" id="ownedCount">enter adds a file name. scan folder fills it from disk.</p>
+          <button type="button" id="btnOwnedView" class="icon-square" aria-label="view local files" data-tip="view local files" onclick="abrirListaOwned()" hidden><i class="ph ph-list-bullets" aria-hidden="true"></i></button>
+        </div>
         <div class="row row-split">
           <button class="btn-sec" onclick="escanearPasta()"><i class="ph ph-folder-open" aria-hidden="true"></i> scan folder</button>
           <button class="btn-sec" onclick="aplicarFiltroExclusao()"><i class="ph ph-funnel" aria-hidden="true"></i> uncheck owned</button>

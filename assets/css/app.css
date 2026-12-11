@@ -81,7 +81,13 @@
   padding: 0 0 var(--space-3);
   margin-bottom: var(--space-4);
   border-bottom: var(--border-width-bold) solid var(--line-2);
+  /* only the top padding moves, and only while the progress strip is open */
+  transition: padding-top var(--t-base);
 }
+/* the progress strip is pinned to the very top edge: while it is open the header
+   moves down by its real height, so the brand never sits under the readout. the
+   height is measured by zbProgressoMostrar (extractor.js) */
+.zb-progress.is-active ~ .app-header { padding-top: var(--progress-h, 0px); }
 .app-header h1 {
   display: flex;
   align-items: center;
@@ -474,6 +480,11 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
 .dl-row { display: flex; gap: var(--space-2); }
 .dl-row #btnDl { flex: 1; }
 .dl-row #btnDlFolder { flex: 0 0 auto; }
+/* agent online: the download action stops reading as a dead secondary button. it
+   lifts to full text colour at rest and on hover it lights exactly like the
+   folder picker beside it (accent text, accent edge, no fill) */
+#btnDl.is-ready:not(:disabled) { color: var(--text); }
+#btnDl.is-ready:hover:not(:disabled) { color: var(--primary); border-color: var(--primary); background: transparent; }
 #dlFolderInfo {
   margin-top: 0;
   overflow: hidden;
@@ -603,6 +614,34 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
 }
 /* the toggle carries its own state, same as the console toggle */
 #btnExportToggle[aria-expanded="true"] { color: var(--primary); border-color: var(--primary); }
+
+/* already owned: the plate shows a count line, the names live in a pop-up (a
+   scanned folder can hold a thousand of them, and a wall of pills has no end) */
+.owned-head { display: flex; align-items: flex-start; gap: var(--space-2); }
+.owned-head #ownedCount { flex: 1; min-width: 0; }
+.owned-head #btnOwnedView[hidden] { display: none; }
+
+/* the pop-up list: fixed rows that scroll inside the wide modal card, so the
+   card never grows past its own cap however long the list is */
+.owned-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--plate);
+  border: var(--border-width) solid var(--line);
+}
+.owned-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 6px 4px var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+  border-bottom: var(--border-width) solid var(--line);
+}
+.owned-item:last-child { border-bottom: 0; }
+.owned-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- agent plate ----------------------------------------------------- */
 

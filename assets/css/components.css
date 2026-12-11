@@ -526,6 +526,17 @@ button { font: inherit; cursor: var(--cursor-hand); }
   -webkit-backdrop-filter: blur(18px) saturate(120%);
   border: var(--border-width-bold) solid var(--primary);
 }
+/* wide variant: a list of names, not a question. the card keeps a ceiling (70% of
+   the viewport) and the list inside it scrolls, so a thousand rows never grow the
+   pop-up off the screen */
+.custom-modal-card.is-wide {
+  max-width: 560px;
+  max-height: min(70vh, 640px);
+  display: flex;
+  flex-direction: column;
+}
+.custom-modal-card.is-wide .custom-modal-actions { grid-template-columns: minmax(0, 1fr); margin-top: var(--space-3); }
+
 .custom-modal-card .section-title {
   font-size: 0.68rem;
   letter-spacing: 0.16em;
@@ -559,7 +570,8 @@ button { font: inherit; cursor: var(--cursor-hand); }
 .custom-modal-card #modalBtnConfirm,
 .custom-modal-card #zbModalConfirm { width: 100%; }
 .custom-modal-card #modalBtnCancel,
-.custom-modal-card #zbModalCancel {
+.custom-modal-card #zbModalCancel,
+.custom-modal-card .btn-modal-cancel {
   padding: 10px;
   font-size: var(--text-xs);
   letter-spacing: 0.08em;
@@ -570,7 +582,8 @@ button { font: inherit; cursor: var(--cursor-hand); }
   transition: color var(--t-fast), border-color var(--t-fast);
 }
 .custom-modal-card #modalBtnCancel:hover,
-.custom-modal-card #zbModalCancel:hover { color: var(--text); border-color: var(--border-strong); }
+.custom-modal-card #zbModalCancel:hover,
+.custom-modal-card .btn-modal-cancel:hover { color: var(--text); border-color: var(--border-strong); }
 
 /* video picker list (extractor.js: .zarbig-opt-item) */
 .zarbig-opt-item {
