@@ -20,7 +20,19 @@ window.EBASS_CONFIG = {
   agentTimeoutMs: 8000,
 
   // where the download agent zip is published
-  agentZipUrl: 'https://github.com/getoledo-co/zarbig/releases/latest/download/zarbig-yt-agent.zip'
+  agentZipUrl: 'https://github.com/getoledo-co/zarbig/releases/latest/download/zarbig-yt-agent.zip',
+
+  // soundcloud proxy: my own cloudflare worker. GET only, target in ?url=<encoded>,
+  // bearer token in the Authorization header, and the browser origin must be the
+  // published site (a file:// page sends Origin: null and gets 403).
+  // THE TOKEN IS PUBLIC BY DESIGN: this app has no backend, so everything in this
+  // file ships to every visitor. it is not a secret and it protects nothing from
+  // someone who reads the page â€” it only stops casual crawling of the worker.
+  soundcloudProxy: {
+    base: 'https://ebass.george-toledo42.workers.dev/',
+    token: '371de3328ba78a7dd4c19e71061f863b2d5148bcf62875d64bc33842d4922425',
+    timeoutMs: 25000
+  }
 };
 
 // every localStorage key the app reads or writes, prefixed so a shared origin
@@ -34,5 +46,6 @@ window.EBASS_STORAGE = {
   urlHistory: 'zb_playlist_history',
   jinaKey: 'zb_jina_key',
   agentToken: 'zb_agent_token',
-  agentOpen: 'zb_agent_open'
+  agentOpen: 'zb_agent_open',
+  scClientId: 'zb_sc_client_id'
 };

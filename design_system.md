@@ -583,6 +583,11 @@ There is **no save button**: every control in the drawer writes on `change`
 through `salvarAdminCfg()` (suffix pill edits included), which clamps the number
 into range and re-fills the fields from what was actually stored.
 
+`#cfgScFallback` (query group) switches the soundcloud fallback of `generate
+links`: on by default, it only runs when the youtube search of a track comes back
+empty, and a proxy failure is remembered once per batch instead of retried on
+every track.
+
 The header switch `#btnAdminToggle` is the `.icon-square` plate carrying a
 `ph-gear`: the glyph never changes, and nothing but the purple fill, the
 `aria-label` and the `data-tip` mark the unlocked state.

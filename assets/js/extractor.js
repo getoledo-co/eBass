@@ -26,6 +26,7 @@ const DEFAULT_ADMIN_CFG = {
   suffixes: DEFAULT_SUFFIXES,
   useApi: true,
   autoPick: true,
+  scFallback: true,
   dlBatchSize: 50,
   dlTimeoutS: 300,
   useCookies: false,
@@ -865,6 +866,7 @@ function getAdminCfg() {
       suffixes: parseSufixos(parsed.suffixes !== undefined ? parsed.suffixes : parsed.suffix, DEFAULT_ADMIN_CFG.suffixes),
       useApi: parsed.useApi !== false,
       autoPick: parsed.autoPick !== false,
+      scFallback: parsed.scFallback !== false,
       dlBatchSize: Number.isFinite(dlBatchSize) ? Math.min(200, Math.max(1, dlBatchSize)) : DEFAULT_ADMIN_CFG.dlBatchSize,
       dlTimeoutS: Number.isFinite(dlTimeoutS) ? Math.min(1800, Math.max(60, dlTimeoutS)) : DEFAULT_ADMIN_CFG.dlTimeoutS,
       useCookies: parsed.useCookies === true,
@@ -1056,6 +1058,9 @@ function preencherAdminCfg() {
   const searchWorkersInput = document.getElementById('cfgSearchWorkers');
   if (searchWorkersInput) searchWorkersInput.value = cfg.searchWorkers;
 
+  const scFallbackInput = document.getElementById('cfgScFallback');
+  if (scFallbackInput) scFallbackInput.checked = cfg.scFallback;
+
   preencherJinaKey();
 }
 
@@ -1090,6 +1095,7 @@ function salvarAdminCfg() {
   const dlBrowserInput = document.getElementById('cfgDlBrowser');
   const autoDlInput = document.getElementById('cfgAutoDownload');
   const searchWorkersInput = document.getElementById('cfgSearchWorkers');
+  const scFallbackInput = document.getElementById('cfgScFallback');
   const atual = getAdminCfg();
 
   const maxResults = parseInt(maxInput ? maxInput.value : '', 10);
@@ -1104,6 +1110,7 @@ function salvarAdminCfg() {
     suffixes: parseSufixos(sufixosEditor, []),
     useApi: apiInput ? apiInput.checked : atual.useApi,
     autoPick: autoInput ? autoInput.checked : atual.autoPick,
+    scFallback: scFallbackInput ? scFallbackInput.checked : atual.scFallback,
     dlBatchSize: Number.isFinite(dlBatchSize) ? Math.min(200, Math.max(1, dlBatchSize)) : atual.dlBatchSize,
     dlTimeoutS: Number.isFinite(dlTimeoutS) ? Math.min(1800, Math.max(60, dlTimeoutS)) : atual.dlTimeoutS,
     useCookies: dlCookiesInput ? dlCookiesInput.checked : atual.useCookies,
@@ -1998,6 +2005,158 @@ const SC_SET_PATH = /^\/[A-Za-z0-9_.-]+\/sets\/[A-Za-z0-9_.-]+$/;
 const SC_TRACK_PATH = /^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const SC_TIMEOUT_MS = 30000;
 
+// ---- soundcloud proxy (cloudflare worker) --------------------------------
+// The worker answers `GET ?url=<encodeURIComponent(target)>` with the raw body of
+// the target, and only for the published origin (a page opened from disk sends
+// Origin: null and gets 403). It carries the JSON endpoints: the set page itself
+// ships only the first few tracks, the api has them all plus the play counts.
+const SC_PROXY = EBASS_CFG.soundcloudProxy || {};
+const SC_PROXY_BASE = SC_PROXY.base || '';
+const SC_PROXY_TOKEN = SC_PROXY.token || '';
+const SC_PROXY_TIMEOUT_MS = SC_PROXY.timeoutMs || 25000;
+const SC_API = 'https://api-v2.soundcloud.com';
+const SC_CLIENT_TTL_MS = 12 * 60 * 60 * 1000;
+// one hard failure is enough: sixty tracks must not each wait for a dead proxy
+let scProxyFalhou = null;
+
+function proxyScDisponivel() {
+  return !!(SC_PROXY_BASE && SC_PROXY_TOKEN);
+}
+
+async function buscarViaProxy(alvo) {
+  const url = `${SC_PROXY_BASE}?url=${encodeURIComponent(alvo)}`;
+  const res = await fetchRapido(url, {
+    headers: { Authorization: `Bearer ${SC_PROXY_TOKEN}` },
+    referrerPolicy: 'no-referrer'
+  }, SC_PROXY_TIMEOUT_MS);
+
+  const texto = await res.text();
+
+  if (res.status === 401) throw new Error('proxy rejected the token (401)');
+  if (res.status === 403) throw new Error('proxy refused this origin (403)');
+  if (!res.ok) throw new Error(`proxy http ${res.status}`);
+
+  return texto;
+}
+
+// The worker may answer with the json body as is, the same body wrapped in html,
+// or the html of a page. Three tries, cheapest first.
+function parseJsonSc(texto) {
+  const bruto = String(texto || '').trim();
+  if (!bruto) return null;
+
+  try { return JSON.parse(bruto); } catch (e) { /* not plain json */ }
+
+  const abre = bruto.search(/[[{]/);
+  const fecha = Math.max(bruto.lastIndexOf(']'), bruto.lastIndexOf('}'));
+  if (abre !== -1 && fecha > abre) {
+    try { return JSON.parse(bruto.slice(abre, fecha + 1)); } catch (e) { /* not wrapped json */ }
+  }
+
+  return null;
+}
+
+function lerClientIdSc(recarregar) {
+  if (!recarregar) {
+    try {
+      const salvo = JSON.parse(localStorage.getItem(STORAGE_KEYS.scClientId) || 'null');
+      if (salvo && salvo.id && salvo.exp > Date.now()) return salvo.id;
+    } catch (e) { /* storage blocked: fall through to a fresh scrape */ }
+  }
+  return null;
+}
+
+function salvarClientIdSc(id) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.scClientId, JSON.stringify({ id: id, exp: Date.now() + SC_CLIENT_TTL_MS }));
+  } catch (e) { /* storage blocked: the id is fetched again next run */ }
+}
+
+// The public client id rides the hydration of any soundcloud page (apiClient.id)
+async function obterClientIdSc(recarregar) {
+  const salvo = lerClientIdSc(recarregar);
+  if (salvo) return salvo;
+
+  const dados = lerHidratacaoSc(await buscarViaProxy('https://soundcloud.com/'));
+  const api = dados && dados.find(d => d && d.hydratable === 'apiClient');
+  const id = api && api.data && api.data.id;
+  if (!id) throw new Error('soundcloud client id not found in the page');
+
+  salvarClientIdSc(id);
+  return id;
+}
+
+async function buscarApiSc(caminho, tentativa = 1) {
+  const cid = await obterClientIdSc(tentativa > 1);
+  const separador = caminho.includes('?') ? '&' : '?';
+  const dados = parseJsonSc(await buscarViaProxy(`${SC_API}${caminho}${separador}client_id=${cid}`));
+
+  if (!dados) throw new Error('proxy answered soundcloud api with no json');
+
+  // an expired client id comes back as a 200 with an error body: refresh it once
+  const erro = dados.error || dados.errors;
+  if (erro && tentativa === 1) {
+    salvarClientIdSc('');
+    localStorage.removeItem(STORAGE_KEYS.scClientId);
+    return buscarApiSc(caminho, 2);
+  }
+  if (erro) throw new Error(`soundcloud api: ${typeof erro === 'string' ? erro : JSON.stringify(erro).slice(0, 80)}`);
+
+  return dados;
+}
+
+// Candidate shaped like every other backend's, plus the reach used to rank them
+function trackScParaCandidato(t) {
+  if (!t || !t.permalink_url) return null;
+  return {
+    provider: 'sc',
+    id: t.id,
+    url: t.permalink_url,
+    title: t.title || '',
+    channelTitle: (t.user && t.user.username) || '',
+    description: t.description || '',
+    plays: Number(t.playback_count) || 0,
+    tocavel: t.streamable !== false && t.policy !== 'BLOCK'
+  };
+}
+
+// Among the candidates that already passed every gate, the most played one is the
+// likeliest to be the track the user meant.
+function ordenarPorPlays(lista) {
+  return (lista || []).slice().sort((a, b) => (Number(b.plays) || 0) - (Number(a.plays) || 0));
+}
+
+async function buscarResultadosSc(m) {
+  if (!proxyScDisponivel()) throw new Error('soundcloud proxy not configured');
+
+  const termo = `${m.titulo} ${m.artista}`.trim();
+  const dados = await buscarApiSc(`/search/tracks?q=${encodeURIComponent(termo)}&limit=10`);
+  const brutos = (dados.collection || []).map(trackScParaCandidato).filter(Boolean);
+  if (!brutos.length) return [];
+
+  // same gates as the youtube backends, then reach decides among the survivors
+  const validos = filtrarPorArtista(m, filtrarResultados(brutos)).filter(o => tituloNoVideo(m, o));
+  return ordenarPorPlays(validos);
+}
+
+// Full set: the page only ships the first tracks, the api has all of them.
+async function buscarFaixasDoSetSc(playlistId) {
+  const faixas = [];
+  const passo = 200;
+
+  for (let offset = 0; offset < 2000; offset += passo) {
+    const dados = await buscarApiSc(`/playlists/${playlistId}/tracks?limit=${passo}&offset=${offset}`);
+    const lote = dados.collection || [];
+    lote.forEach(t => {
+      const faixa = trackScParaFaixa(t);
+      if (faixa) faixas.push(faixa);
+    });
+    if (lote.length < passo) break;
+  }
+
+  return faixas;
+}
+
 // { kind: 'set' | 'track', url } or null. on.soundcloud.com short links are not
 // accepted: following that redirect needs CORS, which soundcloud does not send.
 function detectarSoundcloud(valor) {
@@ -2059,6 +2218,8 @@ async function buscarPlaylistSc(alvo) {
 
   return {
     nome: (setData && setData.title) || (som && som.data && som.data.title) || 'soundcloud',
+    // the playlist id is what the api needs to hand back the whole set
+    id: (setData && setData.id) || null,
     faixas: faixas,
     // how many the set claims to have: the page only ships the first ones fully
     total: total || faixas.length
@@ -2077,7 +2238,24 @@ async function carregarPlaylistSc(alvo, btn) {
     playlistScOrigem = true;
 
     const mudas = [];
-    musicasGlobal = dados.faixas.map((faixa, i) => {
+    // the page only hydrates the first few tracks; the api has the whole set, and
+    // it is the only way to read a 60 track playlist. when the proxy is down the
+    // hydrated slice stands and the readout says how many were read.
+    let faixas = dados.faixas;
+    if (proxyScDisponivel() && dados.id) {
+      try {
+        const completas = await buscarFaixasDoSetSc(dados.id);
+        if (completas.length > faixas.length) {
+          faixas = completas;
+          dados.total = Math.max(dados.total || 0, completas.length);
+        }
+      } catch (e) {
+        scProxyFalhou = e.message;
+        log(`[warn] [soundcloud] set completo indisponível (${e.message}); ficando com ${faixas.length} faixa(s) do html.`);
+      }
+    }
+
+    musicasGlobal = faixas.map((faixa, i) => {
       const m = criarObjetoMusica(i + 1, faixa.titulo, faixa.artista);
       // the set already carries the link: it arrives resolved, no search needed
       m.scUrl = faixa.url;
@@ -2529,6 +2707,24 @@ async function acharVideoAutomatico(m) {
       return { provider: 'sc', url: m.scUrl, title: m.ytTitle || m.titulo, channelTitle: m.ytChannel || m.artista };
     }
 
+    // last resort, opt-in: search soundcloud through the proxy and keep the most
+    // played candidate that passed every gate
+    if (getAdminCfg().scFallback && proxyScDisponivel() && !scProxyFalhou) {
+      try {
+        const candidatos = await buscarResultadosSc(m);
+        if (candidatos.length) {
+          registrarDiag(m, `soundcloud: ${candidatos.length} válido(s), top ${candidatos[0].plays} plays`);
+          log(`[ok] [soundcloud] faixa #${m.num} resolvida por busca (${candidatos[0].plays} plays).`);
+          return candidatos[0];
+        }
+        registrarDiag(m, 'soundcloud: nenhum candidato válido');
+      } catch (e) {
+        scProxyFalhou = e.message;
+        registrarDiag(m, `soundcloud: ${e.message}`);
+        log(`[warn] [soundcloud] busca falhou (lote segue): ${e.message}`);
+      }
+    }
+
     m.erroYt = true;
     registrarDiag(m, 'nenhum candidato passou em artista + título');
     log(`[warn] faixa #${m.num} sem candidato aprovado (artista/título).`);
@@ -2703,6 +2899,8 @@ async function buscarLinksYoutube() {
 
   btn.disabled = true;
   descartesFiltro = 0;
+  // a proxy that failed last run gets one fresh chance per batch
+  scProxyFalhou = null;
 
   const total = selecionadas.length;
   const concorrencia = Math.min(Math.max(1, Number(cfg.searchWorkers) || 6), 10);
@@ -2728,9 +2926,9 @@ async function buscarLinksYoutube() {
         escolhido = await acharVideoAutomatico(m);
       }
 
-      if (escolhido && escolhido.id) {
+      if (escolhido && (escolhido.id || escolhido.url)) {
         aplicarLinkYt(m, escolhido, usarYtMusic);
-        log(`[ok] [youtube] faixa #${m.num} link encontrado: ${m.ytUrl}`);
+        log(`[ok] [${escolhido.provider === 'sc' ? 'soundcloud' : 'youtube'}] faixa #${m.num} link encontrado: ${m.ytUrl}`);
         enfileirarDownloadAuto(m);
       } else if (!(isAdmin && !cfg.autoPick)) {
         m.erroYt = true;
@@ -2822,9 +3020,9 @@ async function tentarUnica(num, tipo) {
     try {
       await prepararRetry(m);
       const res = await acharVideoAutomatico(m);
-      if (res && res.id) {
+      if (res && (res.id || res.url)) {
         aplicarLinkYt(m, res, document.getElementById('chkYtMusic').checked);
-        log(`[ok] [youtube] faixa #${m.num} link encontrado no retry: ${m.ytUrl}`);
+        log(`[ok] [${res.provider === 'sc' ? 'soundcloud' : 'youtube'}] faixa #${m.num} link encontrado no retry: ${m.ytUrl}`);
         enfileirarDownloadAuto(m);
       } else {
         m.erroYt = true;
@@ -2934,7 +3132,7 @@ async function retentarFalhas() {
     try {
       await prepararRetry(m);
       const res = await acharVideoAutomatico(m);
-      if (res && res.id) {
+      if (res && (res.id || res.url)) {
         aplicarLinkYt(m, res, usarYtMusic);
         log(`[ok] [retry] faixa #${m.num} link encontrado: ${m.ytUrl}`);
         enfileirarDownloadAuto(m);

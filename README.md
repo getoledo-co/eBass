@@ -14,8 +14,9 @@ minutes.
 - **soundcloud source**: a set or a single track link loads with its own
   permalinks already attached. `generate links` is an opt-in upgrade to youtube,
   and a track whose search fails keeps its soundcloud link instead of going red
-  (soundcloud only exposes the first tracks of a big set: the readout says how
-  many it could read)
+- **soundcloud fallback**: when the youtube search finds nothing, `generate links`
+  searches soundcloud through a small cloudflare worker of my own and keeps the
+  most played result that passes the same artist, title and keyword gates
 - **already-owned filter**: paste the filenames from your local crate and it unchecks
   what you already have
 - **keyword exclusion**: skip anything whose title **or channel** contains a word you
@@ -28,6 +29,10 @@ minutes.
 Static HTML, CSS and JavaScript. No build step, no framework, no backend.
 
 - public mode searches through [r.jina.ai](https://jina.ai/reader), which needs no key
+- soundcloud pages and its api go through a cloudflare worker proxy configured in
+  `assets/js/config.js`; the bearer token there is **public by design** (the app has
+  no backend), so it protects nothing on its own — the worker's origin allowlist
+  does the real work
 - admin mode can use the YouTube Data API instead, with a higher request budget
 - downloads need the optional local agent listening on `127.0.0.1:8787`
 
