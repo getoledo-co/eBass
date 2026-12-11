@@ -445,9 +445,168 @@ function registrarDiag(m, linha) {
   if (m.diag.length < 5) m.diag.push(linha);
 }
 
-// Backend: official api (admin + toggle on), with r.jina.ai as fallback.
+// ==========================================
+// YOUTUBE SEARCH THROUGH THE WORKER (ytInitialData)
+// ==========================================
+// The results page ships its whole payload in ytInitialData. Reading it whole is
+// better than the jina markdown: it carries the channel and the view count, so the
+// best result can be picked by reach after the gates. YouTube alternates between
+// two shapes (videoRenderer and lockupViewModel), so both are walked.
+// The worker must allowlist www.youtube.com for this backend to run.
+
+// "628.169.001 visualizações" / "1.4M views" / "39 mil visualizações" -> number
+function vistasParaNumero(texto) {
+  const s = String(texto || '').toLowerCase();
+  const m = s.match(/([\d.,]+)\s*(k|m|b|mil|mi|bi)?/);
+  if (!m) return 0;
+
+  let bruto = m[1].replace(/[.,](?=\d{3}(\D|$))/g, '').replace(',', '.');
+  let n = parseFloat(bruto);
+  if (!Number.isFinite(n)) return 0;
+
+  const escala = m[2];
+  if (escala === 'k' || escala === 'mil') n *= 1e3;
+  else if (escala === 'm' || escala === 'mi') n *= 1e6;
+  else if (escala === 'b' || escala === 'bi') n *= 1e9;
+
+  return Math.round(n);
+}
+
+function textoDeRuns(no) {
+  if (!no) return '';
+  if (Array.isArray(no.runs)) return no.runs.map(r => (r && r.text) || '').join('');
+  if (typeof no.simpleText === 'string') return no.simpleText;
+  return '';
+}
+
+function candidatoDeVideoRenderer(v) {
+  if (!v || !v.videoId) return null;
+  const snippet = (v.detailedMetadataSnippets && v.detailedMetadataSnippets[0]
+    && v.detailedMetadataSnippets[0].snippetText) || null;
+
+  return {
+    id: v.videoId,
+    title: limparTextoSpotify(textoDeRuns(v.title)).trim(),
+    channelTitle: limparTextoSpotify(textoDeRuns(v.ownerText)).trim() || 'youtube',
+    description: textoDeRuns(snippet),
+    plays: vistasParaNumero(textoDeRuns(v.viewCountText)),
+    thumbnail: `https://i.ytimg.com/vi/${v.videoId}/default.jpg`
+  };
+}
+
+// the newer layout: contentId + metadata rows (channel, views)
+function candidatoDeLockup(l) {
+  const id = l && l.contentId;
+  if (!id || id.length !== 11) return null;
+
+  const meta = (l.metadata && l.metadata.lockupMetadataViewModel) || {};
+  const titulo = (meta.title && meta.title.content) || '';
+  const linhas = (meta.metadata && meta.metadata.contentMetadataViewModel
+    && meta.metadata.contentMetadataViewModel.metadataRows) || [];
+
+  const partes = [];
+  linhas.forEach(linha => {
+    (linha.metadataParts || []).forEach(p => {
+      if (p && p.text && p.text.content) partes.push(p.text.content);
+    });
+  });
+
+  const canal = partes.find(t => !/visualiza|views|há |ago|de 20|20\d\d/i.test(t)) || 'youtube';
+  const vistas = partes.find(t => /visualiza|views|[kmb]$/i.test(t)) || '';
+
+  return {
+    id: id,
+    title: limparTextoSpotify(titulo).trim(),
+    channelTitle: limparTextoSpotify(canal).trim(),
+    description: '',
+    plays: vistasParaNumero(vistas),
+    thumbnail: `https://i.ytimg.com/vi/${id}/default.jpg`
+  };
+}
+
+// walks the payload and collects every candidate, whatever the layout
+function coletarResultadosYt(no, vistos, saida) {
+  if (!no || typeof no !== 'object') return saida;
+
+  if (Array.isArray(no)) {
+    no.forEach(x => coletarResultadosYt(x, vistos, saida));
+    return saida;
+  }
+
+  const add = (c) => {
+    if (!c || !c.id || vistos.has(c.id) || !c.title) return;
+    vistos.add(c.id);
+    saida.push(c);
+  };
+
+  if (no.videoRenderer) add(candidatoDeVideoRenderer(no.videoRenderer));
+  if (no.lockupViewModel) add(candidatoDeLockup(no.lockupViewModel));
+
+  for (const k of Object.keys(no)) {
+    if (k === 'videoRenderer' || k === 'lockupViewModel') continue;
+    coletarResultadosYt(no[k], vistos, saida);
+  }
+
+  return saida;
+}
+
+function parseResultadosYtInicial(html) {
+  const bruto = String(html || '');
+  const m = bruto.match(/ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+  if (!m) return [];
+
+  let dados;
+  try { dados = JSON.parse(m[1]); } catch (e) { return []; }
+
+  return coletarResultadosYt(dados, new Set(), []);
+}
+
+async function buscarResultadosWorker(m) {
+  if (!proxyScDisponivel()) return [];
+
+  for (const termo of montarTermosBusca(m)) {
+    const alvo = `https://www.youtube.com/results?search_query=${encodeURIComponent(termo)}`;
+    log(`[info] [worker] buscando resultados para: "${termo}"`);
+
+    let brutos = [];
+    try {
+      brutos = parseResultadosYtInicial(await buscarViaProxy(alvo));
+    } catch (e) {
+      log(`[warn] [worker] busca falhou (${e.message})`);
+      return [];
+    }
+
+    if (!brutos.length) {
+      registrarDiag(m, `${termo}: html sem ytInitialData`);
+      continue;
+    }
+
+    // same gates as every backend, then reach decides among the survivors
+    const validos = filtrarPorArtista(m, filtrarResultados(brutos)).filter(o => tituloNoVideo(m, o));
+    if (validos.length) {
+      const ordenados = ordenarPorPlays(validos);
+      log(`[ok] [worker] ${validos.length} válido(s) para "${termo}", top ${ordenados[0].plays} views.`);
+      return ordenados.slice(0, getAdminCfg().maxResults);
+    }
+
+    registrarDiag(m, `${termo}: ${brutos.length} vídeos, 0 válidos`);
+  }
+
+  return [];
+}
+
+// Backend order: worker (ytInitialData) first, then the official api (admin +
+// toggle on), then r.jina.ai. All three return the same candidate shape.
 async function buscarResultados(m) {
   m.diag = [];
+
+  // the worker reads the whole results payload: channel, description and view
+  // count, and it does not spend the jina quota
+  if (proxyScDisponivel() && !scProxyFalhou) {
+    const doWorker = await buscarResultadosWorker(m);
+    if (doWorker.length) return doWorker;
+    log('[info] [worker] sem resultado válido; caindo para o backend seguinte.');
+  }
 
   if (usandoApiOficial()) {
     try {
