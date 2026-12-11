@@ -465,7 +465,8 @@ the viewport — and `#resCard` clips its children anyway: those three open
 clips its children: its label is right-aligned to the button for the same
 reason. `#btnFilterToggle` (the caret of the 280px settings column) is anchored
 the same way: centered, half of `collapse title filter` landed outside the column
-and turned it into a sideways scroller.
+and turned it into a sideways scroller. `#btnOwnedView` in playlist tools takes
+the same anchor, for the same edge.
 
 ### 5.9 Modal (`showCustomModal`)
 

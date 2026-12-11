@@ -494,15 +494,22 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
 
 /* ---- settings zone --------------------------------------------------- */
 
-/* the title filter caret sits on the right edge of the 280px column: its tooltip
-   anchors to that edge instead of centering, so half of the label does not land
-   outside the column (same reason as #btnDlFolder in components.css) */
-#btnFilterToggle::after { left: auto; right: 0; transform: translate(0, 3px) scale(0.96); }
-#btnFilterToggle::before { left: auto; right: 12px; transform: translate(0, 3px) rotate(45deg); }
+/* the switches that sit on the right edge of the 280px column (the title filter
+   caret, the owned-files button) anchor their tooltip to that edge instead of
+   centering, so half of the label does not land outside the column — same reason
+   as #btnDlFolder in components.css */
+#btnFilterToggle::after,
+#btnOwnedView::after { left: auto; right: 0; transform: translate(0, 3px) scale(0.96); }
+#btnFilterToggle::before,
+#btnOwnedView::before { left: auto; right: 12px; transform: translate(0, 3px) rotate(45deg); }
 #btnFilterToggle:hover::after,
-#btnFilterToggle:focus-visible::after { transform: translate(0, 0) scale(1); }
+#btnFilterToggle:focus-visible::after,
+#btnOwnedView:hover::after,
+#btnOwnedView:focus-visible::after { transform: translate(0, 0) scale(1); }
 #btnFilterToggle:hover::before,
-#btnFilterToggle:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
+#btnFilterToggle:focus-visible::before,
+#btnOwnedView:hover::before,
+#btnOwnedView:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
 
 /* sub-group label inside the admin / tools plate */
 .admin-subtitle,
