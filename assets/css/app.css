@@ -130,13 +130,15 @@
 }
 #btnAdminToggle.is-unlocked i { color: var(--admin); }
 
-/* the switches that live at the top edge (header gear, drawer close, the expand
-   switch in the results head) would push the shared tooltip off the viewport,
-   and above them #resCard clips its children: they open downward and anchor to
-   the right edge of the button instead of centering */
+/* switches that sit against a panel edge would push the shared tooltip outside
+   that panel: off the viewport at the top edge (header gear, drawer close, expand
+   switch), or clipped by the scrolling side column for the title filter caret.
+   Those open downward, anchored to the right edge of the button instead of
+   centering. */
 #btnAdminToggle::after,
 #btnAdminClose::after,
-#btnExpand::after {
+#btnExpand::after,
+#btnFilterToggle::after {
   top: calc(100% + 7px);
   bottom: auto;
   left: auto;
@@ -146,7 +148,8 @@
 }
 #btnAdminToggle::before,
 #btnAdminClose::before,
-#btnExpand::before {
+#btnExpand::before,
+#btnFilterToggle::before {
   top: calc(100% + 2px);
   bottom: auto;
   left: auto;
@@ -158,13 +161,17 @@
 #btnAdminClose:hover::after,
 #btnAdminClose:focus-visible::after,
 #btnExpand:hover::after,
-#btnExpand:focus-visible::after { transform: translate(0, 0) scale(1); }
+#btnExpand:focus-visible::after,
+#btnFilterToggle:hover::after,
+#btnFilterToggle:focus-visible::after { transform: translate(0, 0) scale(1); }
 #btnAdminToggle:hover::before,
 #btnAdminToggle:focus-visible::before,
 #btnAdminClose:hover::before,
 #btnAdminClose:focus-visible::before,
 #btnExpand:hover::before,
-#btnExpand:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
+#btnExpand:focus-visible::before,
+#btnFilterToggle:hover::before,
+#btnFilterToggle:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
 
 /* ---- layout: three zones ---------------------------------------------
    source (load the playlist) | results (the actual work) | settings
@@ -494,20 +501,15 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
 
 /* ---- settings zone --------------------------------------------------- */
 
-/* the switches that sit on the right edge of the 280px column (the title filter
-   caret, the owned-files button) anchor their tooltip to that edge instead of
-   centering, so half of the label does not land outside the column — same reason
-   as #btnDlFolder in components.css */
-#btnFilterToggle::after,
+/* the owned-files button sits on the right edge of the 280px column: its tooltip
+   opens upward but anchors to that edge instead of centering, so half of the label
+   does not land outside the column — same reason as #btnDlFolder in
+   components.css. the title filter caret cannot open upward at all (the column
+   clips it), so it lives in the downward block above. */
 #btnOwnedView::after { left: auto; right: 0; transform: translate(0, 3px) scale(0.96); }
-#btnFilterToggle::before,
 #btnOwnedView::before { left: auto; right: 12px; transform: translate(0, 3px) rotate(45deg); }
-#btnFilterToggle:hover::after,
-#btnFilterToggle:focus-visible::after,
 #btnOwnedView:hover::after,
 #btnOwnedView:focus-visible::after { transform: translate(0, 0) scale(1); }
-#btnFilterToggle:hover::before,
-#btnFilterToggle:focus-visible::before,
 #btnOwnedView:hover::before,
 #btnOwnedView:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
 
