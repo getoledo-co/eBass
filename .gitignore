@@ -19,3 +19,6 @@ node_modules/
 # logs and temp
 *.log
 .tmp/
+
+# TokenSafe local cache & runtime metrics
+.tokensafe/
