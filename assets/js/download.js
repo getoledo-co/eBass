@@ -9,6 +9,9 @@ const EBASS_DL_CFG = window.EBASS_CONFIG || {};
 const ZB_AGENT_BASE = EBASS_DL_CFG.agentBase || 'http://127.0.0.1:8787';
 const ZB_AGENT_TIMEOUT_MS = EBASS_DL_CFG.agentTimeoutMs || 8000;
 const ZB_DL_POLL_MS = 1000;
+// picking a folder is human-paced: the native dialog stays open until the user
+// decides, so it cannot share the 8s timeout used for the other agent calls
+const ZB_FOLDER_PICK_MS = 120000;
 const ZB_STORAGE = {
   token: 'zb_agent_token',
   folder: 'zb_dl_folder',
@@ -19,6 +22,8 @@ let zbAgentOnline = false;
 let zbDownloading = false;
 let zbPollTimer = null;
 let zbCurrentJob = null;
+// true while /folder/pick is waiting for the native dialog: one pick at a time
+let zbEscolhendoPasta = false;
 
 // ==========================================
 // PLATFORM + STORAGE
@@ -135,7 +140,7 @@ async function chamarAgente(path, options = {}) {
       headers: headers,
       body: options.body ? JSON.stringify(options.body) : undefined
     },
-    ZB_AGENT_TIMEOUT_MS
+    options.timeoutMs || ZB_AGENT_TIMEOUT_MS
   );
 
   if (resposta.status === 401) {
@@ -151,6 +156,10 @@ async function chamarAgente(path, options = {}) {
 }
 
 async function checarAgente() {
+  // a pick in flight keeps the dialog open on the agent side and answers nothing:
+  // the probe would mark the agent offline and disable the folder button mid-flow
+  if (zbEscolhendoPasta) return zbAgentOnline;
+
   if (!plataformaSuportada()) {
     zbAgentOnline = false;
     renderAgentStatus();
@@ -357,8 +366,17 @@ async function escolherPastaDownload() {
     return '';
   }
 
+  // one dialog at a time: a second click must not stack another pick on top
+  if (zbEscolhendoPasta) return '';
+
+  zbEscolhendoPasta = true;
+  // the dialog opens on the desktop, not in the page: say so, or the click reads
+  // as "nothing happened"
+  const aviso = document.getElementById('dlFolderInfo');
+  if (aviso) aviso.textContent = 'pick the folder in the dialog opened on your computer...';
+
   try {
-    const dados = await chamarAgente('/folder/pick', { method: 'POST', body: {} });
+    const dados = await chamarAgente('/folder/pick', { method: 'POST', body: {}, timeoutMs: ZB_FOLDER_PICK_MS });
     if (dados && dados.folder) {
       salvarPastaDownload(dados.folder);
       window.mostrarToast('folder saved');
@@ -366,6 +384,13 @@ async function escolherPastaDownload() {
     }
     throw new Error('no folder');
   } catch (e) {
+    // the dialog never answered: it is still open on the desktop, so a second
+    // panel here would be a second way of doing the same thing
+    if (/^timeout/.test(e.message)) {
+      window.mostrarToast('the folder dialog did not answer');
+      return '';
+    }
+
     // tkinter missing or agent offline: fall back to a typed absolute path
     const resposta = await zbModal({
       title: 'download folder',
@@ -379,6 +404,12 @@ async function escolherPastaDownload() {
     salvarPastaDownload(resposta.value);
     window.mostrarToast('folder saved');
     return resposta.value;
+  } finally {
+    zbEscolhendoPasta = false;
+    renderFolderInfo();
+    // the pick can leave the agent busy for a while: re-read the real state so
+    // the folder button is never left dead after a dialog
+    checarAgente();
   }
 }
 

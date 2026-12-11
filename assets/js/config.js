@@ -31,6 +31,7 @@ window.EBASS_STORAGE = {
   excludeKeywords: 'zb_exclude_keywords',
   ytLinks: 'zb_yt_links',
   playlistUrl: 'zb_playlist_url',
+  urlHistory: 'zb_playlist_history',
   jinaKey: 'zb_jina_key',
   agentToken: 'zb_agent_token',
   agentOpen: 'zb_agent_open'

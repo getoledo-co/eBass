@@ -111,19 +111,9 @@
   gap: var(--space-2);
 }
 
-/* power switch for admin mode: a small hard plate, never a primary button.
-   Its label never changes; the padlock and the color carry the state, so an
-   unlocked admin is visible from anywhere on the page. */
-#btnAdminToggle {
-  min-height: 28px;
-  padding: 0 10px;
-  font-size: 0.62rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-mute);
-  background: transparent;
-  border: var(--border-width) solid var(--line-2);
-}
+/* switch for config mode: the .icon-square plate, icon only (a gear).
+   The glyph never changes; the purple fill and the tooltip carry the state, so
+   an unlocked config is visible from anywhere on the page. */
 #btnAdminToggle:hover { color: var(--admin-text); border-color: var(--admin); }
 /* unlocked: the plate itself is lit, the same way a status badge reads */
 #btnAdminToggle.is-unlocked {
@@ -132,6 +122,35 @@
   background: var(--admin-soft);
 }
 #btnAdminToggle.is-unlocked i { color: var(--admin); }
+
+/* the switches that live at the top edge (header gear, drawer close) would push
+   the shared tooltip off the viewport: they open downward and anchor to the
+   right edge of the button instead of centering */
+#btnAdminToggle::after,
+#btnAdminClose::after {
+  top: calc(100% + 7px);
+  bottom: auto;
+  left: auto;
+  right: 0;
+  transform: translate(0, -3px) scale(0.96);
+  transform-origin: top right;
+}
+#btnAdminToggle::before,
+#btnAdminClose::before {
+  top: calc(100% + 2px);
+  bottom: auto;
+  left: auto;
+  right: 12px;
+  transform: translate(0, -3px) rotate(45deg);
+}
+#btnAdminToggle:hover::after,
+#btnAdminToggle:focus-visible::after,
+#btnAdminClose:hover::after,
+#btnAdminClose:focus-visible::after { transform: translate(0, 0) scale(1); }
+#btnAdminToggle:hover::before,
+#btnAdminToggle:focus-visible::before,
+#btnAdminClose:hover::before,
+#btnAdminClose:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
 
 /* ---- layout: three zones ---------------------------------------------
    source (load the playlist) | results (the actual work) | settings
@@ -164,8 +183,9 @@ main.layout.stretch-results #resCard { height: var(--card-h, auto); }
 /* ---- source zone: url + load ----------------------------------------- */
 
 #url { font-size: var(--text-sm); padding: 11px 10px; }
-/* the clear button is injected next to the input by extractor.js */
-.url-row { display: flex; align-items: stretch; gap: var(--space-2); margin-bottom: var(--space-2); }
+/* the clear button is injected next to the input by extractor.js; the row is the
+   anchor of the history dropdown, which hangs under the field */
+.url-row { position: relative; display: flex; align-items: stretch; gap: var(--space-2); margin-bottom: var(--space-2); }
 .url-row input[type="url"] { flex: 1; width: auto; min-width: 0; margin: 0; }
 .btn-url-clear {
   display: inline-flex;
@@ -181,6 +201,35 @@ main.layout.stretch-results #resCard { height: var(--card-h, auto); }
   transition: color var(--t-fast), border-color var(--t-fast), background-color var(--t-fast);
 }
 .btn-url-clear:hover { color: var(--err); border-color: var(--err); }
+
+/* url history: the links that were actually loaded, newest first. it opens on
+   click (or ArrowDown) and covers whatever sits under the field, so the two
+   actions below never move. opaque on purpose: it floats over the mint button */
+#urlHistory {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 65;
+  max-height: 216px;
+  overflow-y: auto;
+  background: var(--bg-tint-2);
+  border: var(--border-width) solid var(--line-2);
+}
+#urlHistory[hidden] { display: none; }
+.url-history-item {
+  padding: 7px 10px;
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: var(--border-width) solid var(--line);
+  cursor: var(--cursor-hand);
+}
+.url-history-item:last-child { border-bottom: 0; }
+.url-history-item:hover,
+.url-history-item.is-active { color: var(--primary); background: var(--primary-dim); }
 
 #btnLoad { margin-top: var(--space-2); margin-bottom: var(--space-2); }
 
@@ -450,7 +499,6 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
   padding: var(--space-3) var(--space-4);
   border-bottom: var(--border-width) solid var(--line-2);
 }
-.admin-drawer-head .admin-badge { margin-left: 0; }
 .admin-drawer-head #btnAdminClose { margin-left: auto; }
 
 .admin-drawer-body {
@@ -463,14 +511,6 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
   gap: var(--space-3);
   align-items: start;
 }
-
-/* the only way out of the mode, pinned at the foot of the drawer */
-.admin-drawer-foot {
-  padding: var(--space-3) var(--space-4);
-  border-top: var(--border-width) solid var(--line-2);
-  background: var(--plate);
-}
-.admin-drawer-foot .btn-danger-outline { width: 100%; }
 
 /* one plate per group: the border carries the grouping, so the old
    separator rules of .admin-subtitle are turned off inside the drawer */
@@ -491,22 +531,8 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
 .admin-group .row:last-child,
 .admin-group .yt-music-toggle:last-child,
 .admin-group .help-text:last-child { margin-bottom: 0; }
-.admin-group textarea#cfgSuffix { height: 58px; }
 .admin-group .yt-music-toggle + .yt-music-toggle { margin-top: var(--space-2); }
 
-.admin-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  padding: 1px 6px;
-  font-size: 0.6rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--admin-text);
-  border: var(--border-width) solid var(--admin);
-  background: var(--admin-soft);
-}
 .admin-drawer .row { margin-bottom: var(--space-3); }
 
 /* the drawer needs a wider grid on small screens only when it can hold 2 columns */

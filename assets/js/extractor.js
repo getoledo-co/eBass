@@ -3,13 +3,12 @@
 // missing; change the values in config.js, never here.
 const EBASS_CFG = window.EBASS_CONFIG || {};
 const YOUTUBE_API_KEY = EBASS_CFG.youtubeApiKey || 'AIzaSyBN02HbxDwq9KuCjaJa4cqtFV9gvIe_xDk'; // default youtube data api key (public search uses jina)
-const ADMIN_HASH = 'f1c1592588411002af340cbaedd6fc33';
 const JINA_SEARCH_BASE = EBASS_CFG.jinaSearchBase || 'https://r.jina.ai/https://www.youtube.com/results?search_query=';
 // free reader key, generated without an account: public by design. a key stored
 // in localStorage (admin field) replaces it when this one expires or is throttled
 const JINA_API_KEY = EBASS_CFG.jinaApiKey || 'jina_29ee2a28f4a2424c863683cdf95f0378KkKqsO0sHQGlvNRUc8eenCQLH3dh';
 const JINA_TIMEOUT_MS = EBASS_CFG.jinaTimeoutMs || 25000;
-const STORAGE_KEYS = window.EBASS_STORAGE || { ytKey: 'zb_yt_key', adminCfg: 'zb_admin_cfg', excludeKeywords: 'zb_exclude_keywords', ytLinks: 'zb_yt_links', playlistUrl: 'zb_playlist_url', jinaKey: 'zb_jina_key' };
+const STORAGE_KEYS = window.EBASS_STORAGE || { ytKey: 'zb_yt_key', adminCfg: 'zb_admin_cfg', excludeKeywords: 'zb_exclude_keywords', ytLinks: 'zb_yt_links', playlistUrl: 'zb_playlist_url', urlHistory: 'zb_playlist_history', jinaKey: 'zb_jina_key' };
 const DEFAULT_SUFFIXES = ['topic', 'official audio'];
 const COOKIE_BROWSERS = ['chrome', 'edge', 'firefox'];
 // seeded the first time the page runs (no key in localStorage): drops uploads
@@ -112,19 +111,97 @@ document.addEventListener('keydown', (ev) => {
 let musicasGlobal = [];
 let nomePlaylist = "playlist";
 let isAdmin = false;
+// true when the list came from a youtube/youtube music playlist link: every track
+// already carries its exact link, so generate links is a downgrade and warns first
+let playlistYtOrigem = false;
 
 // ==========================================
 // ADMIN MODE (same scheme as sets.js)
 // ==========================================
 // Accepts an array or a ",/;"-separated string and returns a clean suffix list.
 // `fallback` is used only when nothing was ever saved (no key in localStorage).
+const SUFIXOS_MAX = 10;
+
 function parseSufixos(valor, fallback) {
   if (valor === undefined || valor === null) return [...fallback];
 
   const lista = Array.isArray(valor) ? valor : String(valor).split(/[\n,;]+/);
   const sufixos = lista.map(s => String(s).trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean);
 
-  return [...new Set(sufixos)].slice(0, 10);
+  return [...new Set(sufixos)].slice(0, SUFIXOS_MAX);
+}
+
+// ---- pill editor for the search suffixes: the same contract as the keyword
+// pills (enter/comma adds, backspace on the empty field removes the last one),
+// and it saves on every change like the rest of the config form ----
+let sufixosEditor = [];
+
+function renderPillsSufixos() {
+  const box = document.getElementById('suffixPillsBox');
+  const input = document.getElementById('cfgSuffixInput');
+  if (!box || !input) return;
+
+  box.querySelectorAll('.pill').forEach(pill => pill.remove());
+
+  sufixosEditor.forEach(sufixo => {
+    box.insertBefore(criarPill(sufixo, () => removerSufixo(sufixo)), input);
+  });
+}
+
+function adicionarSufixos(texto) {
+  const novos = parseSufixos(texto, []).filter(sufixo => !sufixosEditor.includes(sufixo));
+  if (!novos.length) return false;
+
+  sufixosEditor = [...sufixosEditor, ...novos].slice(0, SUFIXOS_MAX);
+  renderPillsSufixos();
+  salvarAdminCfg();
+  return true;
+}
+
+function removerSufixo(sufixo) {
+  const antes = sufixosEditor.length;
+  sufixosEditor = sufixosEditor.filter(item => item !== sufixo);
+  if (sufixosEditor.length === antes) return;
+
+  renderPillsSufixos();
+  salvarAdminCfg();
+
+  // the clicked x disappears with the pill: keep the keyboard flow on the field
+  const input = document.getElementById('cfgSuffixInput');
+  if (input) input.focus();
+}
+
+// commits what is typed: enter, comma, blur or a multi value paste
+function sufixoCommitInput() {
+  const input = document.getElementById('cfgSuffixInput');
+  if (!input || !input.value.trim()) return;
+
+  const texto = input.value;
+  input.value = '';
+  adicionarSufixos(texto);
+}
+
+function sufixoKeydown(ev) {
+  if (ev.key === 'Enter' || ev.key === ',') {
+    ev.preventDefault();
+    sufixoCommitInput();
+    return;
+  }
+
+  // backspace on an empty field removes the last pill
+  if (ev.key === 'Backspace' && !ev.target.value && sufixosEditor.length) {
+    ev.preventDefault();
+    removerSufixo(sufixosEditor[sufixosEditor.length - 1]);
+  }
+}
+
+function sufixoPaste(ev) {
+  const dados = ev.clipboardData || window.clipboardData;
+  const texto = dados ? dados.getData('text') : '';
+  if (!texto || !/[,;\n]/.test(texto)) return;
+
+  ev.preventDefault();
+  adicionarSufixos(texto);
 }
 
 // ==========================================
@@ -160,6 +237,48 @@ function lerKeywordsExclusao() {
   }
 }
 
+// one pill: the label is its own element, so a value longer than the box is cut
+// with an ellipsis and the whole text still shows on hover (see .pill-label)
+function criarPill(texto, aoRemover) {
+  const pill = document.createElement('span');
+  pill.className = 'pill';
+
+  const label = document.createElement('span');
+  label.className = 'pill-label';
+  label.textContent = texto;
+
+  // the tip only exists for a cut label. the ellipsis lives in pixels, so it takes
+  // a measurement: once per hover, never per render
+  // shortcut: a resize while the pointer rests on the pill is missed until the next enter
+  pill.addEventListener('pointerenter', () => {
+    if (label.scrollWidth > label.clientWidth) pill.dataset.full = texto;
+    else delete pill.dataset.full;
+  });
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'pill-x';
+  remove.setAttribute('aria-label', `remove ${texto}`);
+  remove.innerHTML = '<i class="ph ph-x" aria-hidden="true"></i>';
+  remove.addEventListener('click', aoRemover);
+
+  pill.appendChild(label);
+  pill.appendChild(remove);
+  return pill;
+}
+
+// clicking the empty area of a pill box focuses its field
+function ligarPillBox(idBox, idInput) {
+  const box = document.getElementById(idBox);
+  const campo = document.getElementById(idInput);
+  if (!box || !campo) return;
+
+  box.addEventListener('click', (ev) => {
+    if (ev.target !== box) return;
+    campo.focus();
+  });
+}
+
 // ---- pill editor: one pill per keyword, added on enter/comma ----
 function renderPillsKeywords() {
   const box = document.getElementById('kwPillsBox');
@@ -169,19 +288,7 @@ function renderPillsKeywords() {
   box.querySelectorAll('.pill').forEach(pill => pill.remove());
 
   keywordsExclusao.forEach(kw => {
-    const pill = document.createElement('span');
-    pill.className = 'pill';
-    pill.textContent = kw;
-
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'pill-x';
-    remove.setAttribute('aria-label', `remove ${kw}`);
-    remove.innerHTML = '<i class="ph ph-x" aria-hidden="true"></i>';
-    remove.addEventListener('click', () => removerKeywordsExclusao(kw));
-
-    pill.appendChild(remove);
-    box.insertBefore(pill, input);
+    box.insertBefore(criarPill(kw, () => removerKeywordsExclusao(kw)), input);
   });
 }
 
@@ -291,6 +398,156 @@ function salvarUrlPlaylist() {
   } catch (e) {
     log('[warn] não foi possível salvar a url da playlist.');
   }
+}
+
+// ==========================================
+// URL HISTORY (localStorage)
+// ==========================================
+// The links that were actually loaded, newest first, capped. The dropdown under
+// the field is the only consumer: clicking the field lists them, picking one
+// fills the field and leaves the load to the button.
+const HISTORICO_URLS_MAX = 8;
+
+function lerHistoricoUrls() {
+  try {
+    const lista = JSON.parse(localStorage.getItem(STORAGE_KEYS.urlHistory) || '[]');
+    return Array.isArray(lista) ? lista.filter((item) => typeof item === 'string' && item) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function salvarHistoricoUrl(url) {
+  const limpa = (url || '').trim();
+  if (!limpa) return;
+
+  try {
+    const lista = lerHistoricoUrls().filter((item) => item !== limpa);
+    lista.unshift(limpa);
+    localStorage.setItem(STORAGE_KEYS.urlHistory, JSON.stringify(lista.slice(0, HISTORICO_URLS_MAX)));
+  } catch (e) {
+    log(`[warn] histórico de urls não salvo: ${e.message}`);
+  }
+}
+
+let historicoIndice = -1;
+
+function fecharHistoricoUrls() {
+  const lista = document.getElementById('urlHistory');
+  if (!lista || lista.hidden) return;
+
+  const campo = document.getElementById('url');
+  lista.hidden = true;
+  historicoIndice = -1;
+  if (campo) {
+    campo.setAttribute('aria-expanded', 'false');
+    campo.removeAttribute('aria-activedescendant');
+  }
+}
+
+function destacarHistoricoUrls() {
+  const lista = document.getElementById('urlHistory');
+  const campo = document.getElementById('url');
+  if (!lista) return;
+
+  [...lista.children].forEach((item, indice) => {
+    const ativo = indice === historicoIndice;
+    item.classList.toggle('is-active', ativo);
+    item.setAttribute('aria-selected', ativo ? 'true' : 'false');
+    if (!ativo) return;
+    if (campo) campo.setAttribute('aria-activedescendant', item.id);
+    item.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function escolherHistoricoUrl(url) {
+  const campo = document.getElementById('url');
+  if (campo) {
+    campo.value = url;
+    salvarUrlPlaylist();
+    campo.focus();
+  }
+  fecharHistoricoUrls();
+}
+
+function abrirHistoricoUrls() {
+  const campo = document.getElementById('url');
+  const lista = document.getElementById('urlHistory');
+  if (!campo || !lista) return;
+
+  const itens = lerHistoricoUrls();
+  lista.textContent = '';
+  if (!itens.length) {
+    fecharHistoricoUrls();
+    return;
+  }
+
+  itens.forEach((url, indice) => {
+    const item = document.createElement('li');
+    item.className = 'url-history-item';
+    item.id = `urlHistoryItem-${indice}`;
+    item.dataset.url = url;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', 'false');
+    // the url is the label: textContent keeps it inert, title shows the whole link
+    item.textContent = url;
+    item.title = url;
+    // mousedown, not click: the field blurs on mousedown and the list would close
+    // before the click landed
+    item.addEventListener('mousedown', (ev) => {
+      ev.preventDefault();
+      escolherHistoricoUrl(url);
+    });
+    lista.appendChild(item);
+  });
+
+  historicoIndice = -1;
+  lista.hidden = false;
+  campo.setAttribute('aria-expanded', 'true');
+}
+
+function iniciarHistoricoUrls() {
+  const campo = document.getElementById('url');
+  const lista = document.getElementById('urlHistory');
+  if (!campo || !lista) return;
+
+  // the dropdown is positioned against the row the clear button lives in
+  const linha = document.querySelector('.url-row');
+  if (linha && lista.parentNode !== linha) linha.appendChild(lista);
+
+  campo.addEventListener('click', abrirHistoricoUrls);
+  // typing makes the field the source again: an open list would only cover it
+  campo.addEventListener('input', fecharHistoricoUrls);
+  campo.addEventListener('keydown', (ev) => {
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      if (lista.hidden) {
+        abrirHistoricoUrls();
+        if (lista.hidden) return;
+        historicoIndice = 0;
+      } else {
+        const passo = ev.key === 'ArrowDown' ? 1 : -1;
+        const total = lista.children.length;
+        historicoIndice = (historicoIndice + passo + total) % total;
+      }
+      destacarHistoricoUrls();
+      return;
+    }
+
+    if (ev.key === 'Enter' && !lista.hidden && historicoIndice >= 0) {
+      ev.preventDefault();
+      escolherHistoricoUrl(lista.children[historicoIndice].dataset.url);
+      return;
+    }
+
+    if (ev.key === 'Escape') fecharHistoricoUrls();
+  });
+
+  // any click outside the field or the list closes it
+  document.addEventListener('mousedown', (ev) => {
+    if (ev.target === campo || lista.contains(ev.target)) return;
+    fecharHistoricoUrls();
+  });
 }
 
 // true when the video title contains any excluded keyword. Both sides go
@@ -667,8 +924,8 @@ function jinaChecarRecusa(res) {
   const motivo = res.status === 429 ? 'rate limit' : 'quota/chave';
   jinaAviso = `jina ${res.status}: sem chave (20/min)`;
   log(`[warn] [jina] key esgotada (${res.status} ${motivo}); seguindo sem chave (~20 req/min).`);
-  // admin mode is where the key now lives, so the hint names that path
-  mostrarToast(`${jinaAviso} — save your own key in ` + 'admin › jina key');
+  // config mode is where the key now lives, so the hint names that path
+  mostrarToast(`${jinaAviso} — save your own key in ` + 'config › jina key');
   // the run header and the progress strip carry it too: a toast lasts 3s
   statusDeBusca(document.getElementById('status') ? document.getElementById('status').innerText : '');
   return true;
@@ -738,7 +995,6 @@ function preencherAdminCfg() {
   const cfg = getAdminCfg();
   const maxInput = document.getElementById('cfgMaxResults');
   const delayInput = document.getElementById('cfgDelay');
-  const suffixInput = document.getElementById('cfgSuffix');
   const apiInput = document.getElementById('cfgUseApi');
   const autoInput = document.getElementById('cfgAutoPick');
   const dlBatchInput = document.getElementById('cfgDlBatch');
@@ -748,7 +1004,9 @@ function preencherAdminCfg() {
 
   if (maxInput) maxInput.value = cfg.maxResults;
   if (delayInput) delayInput.value = cfg.delayMs;
-  if (suffixInput) suffixInput.value = cfg.suffixes.join('\n');
+  // the suffix list is a pill editor: the array is the source, not an input value
+  sufixosEditor = [...cfg.suffixes];
+  renderPillsSufixos();
   if (apiInput) apiInput.checked = cfg.useApi;
   if (autoInput) autoInput.checked = cfg.autoPick;
   if (dlBatchInput) dlBatchInput.value = cfg.dlBatchSize;
@@ -774,21 +1032,20 @@ function salvarYtKey() {
   }
 
   localStorage.setItem(STORAGE_KEYS.ytKey, value);
-  log('[admin] youtube api key saved (localStorage).');
+  log('[config] youtube api key saved (localStorage).');
   mostrarToast('youtube api key saved!');
 }
 
 function limparYtKey() {
   localStorage.removeItem(STORAGE_KEYS.ytKey);
   preencherYtKey();
-  log('[admin] youtube api key reset to the default value.');
+  log('[config] youtube api key reset to the default value.');
   mostrarToast('youtube api key reset to default');
 }
 
 function salvarAdminCfg() {
   const maxInput = document.getElementById('cfgMaxResults');
   const delayInput = document.getElementById('cfgDelay');
-  const suffixInput = document.getElementById('cfgSuffix');
   const apiInput = document.getElementById('cfgUseApi');
   const autoInput = document.getElementById('cfgAutoPick');
   const dlBatchInput = document.getElementById('cfgDlBatch');
@@ -808,7 +1065,7 @@ function salvarAdminCfg() {
   const cfg = {
     maxResults: Number.isFinite(maxResults) ? Math.min(50, Math.max(1, maxResults)) : atual.maxResults,
     delayMs: Number.isFinite(delayMs) ? Math.min(15000, Math.max(0, delayMs)) : atual.delayMs,
-    suffixes: parseSufixos(suffixInput ? suffixInput.value : '', []),
+    suffixes: parseSufixos(sufixosEditor, []),
     useApi: apiInput ? apiInput.checked : atual.useApi,
     autoPick: autoInput ? autoInput.checked : atual.autoPick,
     dlBatchSize: Number.isFinite(dlBatchSize) ? Math.min(200, Math.max(1, dlBatchSize)) : atual.dlBatchSize,
@@ -820,19 +1077,9 @@ function salvarAdminCfg() {
   };
 
   localStorage.setItem(STORAGE_KEYS.adminCfg, JSON.stringify(cfg));
+  // silent on purpose: the panel saves itself, so there is nothing to announce
   preencherAdminCfg();
-  log(`[admin] search params saved: ${JSON.stringify(cfg)}`);
-  mostrarToast('search params saved!');
-}
-
-// Instant toggle: turns the official api on/off without waiting for "save params".
-function alternarUsoApi() {
-  const input = document.getElementById('cfgUseApi');
-  const cfg = { ...getAdminCfg(), useApi: !!(input && input.checked) };
-
-  localStorage.setItem(STORAGE_KEYS.adminCfg, JSON.stringify(cfg));
-  log(`[admin] official youtube api ${cfg.useApi ? 'enabled' : 'disabled'} (fallback: r.jina.ai).`);
-  mostrarToast(cfg.useApi ? 'youtube api enabled' : 'youtube api disabled');
+  log(`[config] saved: ${JSON.stringify(cfg)}`);
 }
 
 function setAdminUI(enabled) {
@@ -862,13 +1109,13 @@ function setAdminUI(enabled) {
   }
 
   if (btnAdminToggle) {
-    // the label never changes: this button is the admin switch, not a logout.
-    // only the padlock and the color carry the state (unlocked = mode on).
-    const icone = btnAdminToggle.querySelector('i');
-    if (icone) icone.className = enabled ? 'ph ph-lock-open' : 'ph ph-lock';
+    // the label never changes: this button is the config switch, not a logout.
+    // only the purple fill and the tooltip carry the state (unlocked = mode on).
+    const estado = enabled ? 'config (unlocked)' : 'config (locked)';
     btnAdminToggle.classList.toggle('is-unlocked', enabled);
     btnAdminToggle.setAttribute('aria-expanded', enabled ? 'true' : 'false');
-    btnAdminToggle.setAttribute('aria-label', enabled ? 'admin settings (unlocked)' : 'admin settings (locked)');
+    btnAdminToggle.setAttribute('aria-label', estado);
+    btnAdminToggle.dataset.tip = estado;
   }
 
   // the settings column no longer changes height (the drawer is fixed), so the
@@ -891,7 +1138,7 @@ function fecharAdminDrawer() {
   }, 200);
 }
 
-// Reopening is what the admin badge/button does while the mode is on.
+// Reopening is what the header button does while the mode is on.
 function abrirAdminDrawer() {
   const drawer = document.getElementById('adminCard');
   if (!drawer) return;
@@ -911,7 +1158,7 @@ document.addEventListener('keydown', (ev) => {
 let __toggleLock = false;
 // The header button is the mode switch. With the mode already on it behaves as
 // "reopen the drawer" until the drawer is open, so closing the drawer does not
-// leave the settings unreachable without logging out.
+// leave the settings unreachable while the mode is on.
 window.toggleAdminMode = async function () {
   if (__toggleLock) return;
   __toggleLock = true;
@@ -923,35 +1170,16 @@ window.toggleAdminMode = async function () {
         abrirAdminDrawer();
         return;
       }
-      // panel already open: this came from the drawer's exit button
+      // panel already open: this came from the drawer's X
       setAdminUI(false);
-      mostrarToast('admin mode disabled');
+      mostrarToast('config mode disabled');
       return;
     }
 
-    if (typeof md5 !== 'function') {
-      log('[err] library md5 não carregou; não é possível validar a senha.');
-      mostrarToast('md5 library not loaded');
-      return;
-    }
-
-    const pass = await window.showCustomModal({
-      title: 'admin access',
-      message: 'enter admin password to proceed:',
-      isPrompt: true,
-      placeholder: 'password...'
-    });
-
-    if (pass === null) return;
-
-    if (md5(pass.trim()) === ADMIN_HASH) {
-      preencherYtKey();
-      preencherAdminCfg();
-      setAdminUI(true);
-      mostrarToast('login successful');
-    } else {
-      mostrarToast('invalid password');
-    }
+    // no password: whoever is at the page can open the config panel
+    preencherYtKey();
+    preencherAdminCfg();
+    setAdminUI(true);
   } finally {
     __toggleLock = false;
   }
@@ -1112,16 +1340,10 @@ document.addEventListener('DOMContentLoaded', () => {
   keywordsExclusao = lerKeywordsExclusao();
   linksCache = lerLinkCache();
   renderPillsKeywords();
-  const pillsBox = document.getElementById('kwPillsBox');
-  if (pillsBox) {
-    // clicking the empty area of the box behaves like focusing the field
-    pillsBox.addEventListener('click', (ev) => {
-      if (ev.target !== pillsBox) return;
-      const campo = document.getElementById('cfgExcludeKeywords');
-      if (campo) campo.focus();
-    });
-  }
+  ligarPillBox('kwPillsBox', 'cfgExcludeKeywords');
+  ligarPillBox('suffixPillsBox', 'cfgSuffixInput');
   preencherUrlPlaylist();
+  iniciarHistoricoUrls();
   preencherYtKey();
   preencherJinaKey();
 
@@ -1177,15 +1399,31 @@ async function extrair() {
   const url = document.getElementById('url').value.trim();
   const status = document.getElementById('status');
   const btn = document.getElementById('btnLoad');
-  const id = getId(url);
 
   // a new run always starts from a clean readout: no red left over from last time
   status.dataset.error = '0';
 
-  if (!id) {
-    falharStatus('invalid link: paste a spotify playlist url.');
+  // a youtube / youtube music playlist link needs no search at all: the tracks
+  // arrive already carrying their links, see carregarPlaylistYt()
+  const playlistYt = detectarPlaylistYt(url);
+  if (playlistYt) {
+    salvarHistoricoUrl(url);
+    await carregarPlaylistYt(playlistYt, btn);
     return;
   }
+
+  const id = getId(url);
+
+  if (!id) {
+    falharStatus('invalid link: paste a spotify or youtube playlist url.');
+    return;
+  }
+
+  // only a link that passed the check enters the history
+  salvarHistoricoUrl(url);
+
+  // spotify route: from here on the list is search-based again
+  playlistYtOrigem = false;
 
   if (btn) { btn.disabled = true; btn.dataset.tip = 'loading...'; }
 
@@ -1514,6 +1752,156 @@ async function semApi(id) {
   throw new Error(`playlist load failed after ${SPOTIFY_TENTATIVAS} attempts (${ultimoErro ? ultimoErro.message : 'no response'}). check the link and try again.`);
 }
 
+// ==========================================
+// YOUTUBE / YOUTUBE MUSIC PLAYLIST
+// ==========================================
+// A youtube playlist link needs no search: each entry already IS the video, so the
+// list arrives with the links attached.
+//
+// Every shape the site hands out is accepted, with or without a scheme:
+//   youtube.com/playlist?list=…          www.youtube.com/playlist?list=…
+//   m.youtube.com/playlist?list=…        music.youtube.com/playlist?list=…
+//   youtube.com/watch?v=…&list=…         music.youtube.com/watch?v=…&list=…
+//   youtu.be/<video>?list=…              youtube.com/embed/videoseries?list=…
+//   youtube-nocookie.com/embed/videoseries?list=…
+// plus the noise a shared link carries (&si=, &pp=, &index=, &feature=share).
+const YT_HOST = /^(?:www\.|m\.|music\.)?(?:youtube\.com|youtube-nocookie\.com|youtu\.be)$/;
+const YT_LIST_ID = /^[A-Za-z0-9_-]{12,}$/; // PL…, OLAK5uy_…, RD…, UU…, LL…
+
+function detectarPlaylistYt(valor) {
+  const texto = String(valor || '').trim();
+  if (!texto) return null;
+
+  let alvo;
+  try {
+    // pasted without a scheme ("music.youtube.com/playlist?list=…")
+    alvo = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(texto) ? texto : `https://${texto}`);
+  } catch (e) {
+    return null;
+  }
+
+  if (!YT_HOST.test(alvo.hostname)) return null;
+
+  const listId = alvo.searchParams.get('list');
+  return listId && YT_LIST_ID.test(listId) ? { listId: listId } : null;
+}
+
+// playlistItems refuses maxResults above 50, so a 224 track playlist is 5 pages and
+// a bigger one simply keeps paging until nextPageToken runs out.
+const YT_PAGE_SIZE = 50;
+
+async function ytApi(caminho, params) {
+  const key = getYtKey();
+  if (!key) throw new Error('no youtube api key, save one in config');
+
+  const qs = new URLSearchParams({ ...params, key: key });
+  const res = await fetchRapido(`https://www.googleapis.com/youtube/v3/${caminho}?${qs}`, { referrerPolicy: 'no-referrer' }, 25000);
+
+  if (!res.ok) {
+    let motivo = `http ${res.status}`;
+    try {
+      const erro = await res.json();
+      motivo = (erro.error && erro.error.errors && erro.error.errors[0] && erro.error.errors[0].reason)
+        || (erro.error && erro.error.message) || motivo;
+    } catch (e) {
+      // a body without json keeps the status code as the reason
+    }
+    throw new Error(motivo);
+  }
+
+  return res.json();
+}
+
+// Title and credited artist split the way the row shows them: "artist - title"
+// when the upload is labelled that way, otherwise the channel names the artist.
+function separarTituloYt(video) {
+  const bruto = String(video.title || '').trim();
+  const partes = bruto.split(/\s+-\s+/);
+
+  if (partes.length > 1 && partes[0] && partes.slice(1).join(' - ')) {
+    return { artista: partes[0], titulo: partes.slice(1).join(' - ') };
+  }
+
+  const canal = String(video.channelTitle || '').replace(/\s*-\s*(?:topic|t[óo]pico)\s*$/i, '');
+  return { artista: canal || 'youtube', titulo: bruto };
+}
+
+// Pages the whole playlist. `contentDetails.itemCount` is the size the playlist
+// reports, so the final count is checked against it and any gap (a private or
+// deleted entry comes back with no video id) is reported instead of hidden.
+async function buscarPlaylistYt(listId) {
+  const meta = await ytApi('playlists', { part: 'snippet,contentDetails', id: listId });
+  const info = meta.items && meta.items[0];
+  if (!info) throw new Error('playlist not found (private, deleted or wrong id)');
+
+  const total = Number(info.contentDetails && info.contentDetails.itemCount) || 0;
+  const videos = [];
+  let pageToken = '';
+  let paginas = 0;
+
+  for (;;) {
+    const dados = await ytApi('playlistItems', {
+      part: 'snippet',
+      playlistId: listId,
+      maxResults: String(YT_PAGE_SIZE),
+      ...(pageToken ? { pageToken: pageToken } : {})
+    });
+
+    (dados.items || []).forEach(item => {
+      const s = item.snippet || {};
+      const id = s.resourceId && s.resourceId.videoId;
+      if (!id) return;
+      videos.push({
+        id: id,
+        title: s.title || '',
+        channelTitle: s.videoOwnerChannelTitle || s.channelTitle || '',
+        description: s.description || ''
+      });
+    });
+
+    paginas++;
+    pageToken = dados.nextPageToken || '';
+    if (!pageToken) break;
+    mostrarStatusPlano(`loading youtube playlist... ${videos.length}/${total || '?'}`);
+  }
+
+  log(`[ok] [youtube] ${videos.length}/${total || '?'} faixas em ${paginas} página(s).`);
+  if (total && videos.length !== total) {
+    log(`[warn] [youtube] ${total - videos.length} faixa(s) fora da lista (privada, removida ou bloqueada na região).`);
+  }
+
+  return { nome: (info.snippet && info.snippet.title) || 'playlist', videos: videos, total: total };
+}
+
+async function carregarPlaylistYt(playlist, btn) {
+  if (btn) { btn.disabled = true; btn.dataset.tip = 'loading...'; }
+
+  try {
+    mostrarStatusPlano('loading youtube playlist...');
+    const dados = await buscarPlaylistYt(playlist.listId);
+    const usarYtMusic = document.getElementById('chkYtMusic').checked;
+
+    nomePlaylist = dados.nome;
+    playlistYtOrigem = true;
+    musicasGlobal = dados.videos.map((video, i) => {
+      const partes = separarTituloYt(video);
+      const m = criarObjetoMusica(i + 1, partes.titulo, partes.artista);
+      // not a search result: the playlist entry IS the video, so the link is exact
+      aplicarLinkYt(m, video, usarYtMusic);
+      return m;
+    });
+
+    render();
+    mostrarStatusPlano(`${musicasGlobal.length} tracks loaded with links!`);
+    log(`[ok] [youtube] playlist "${dados.nome}": ${musicasGlobal.length} faixas com link.`);
+  } catch (e) {
+    falharStatus(`error: ${e.message}`);
+    log(`erro na playlist do youtube: ${e.message}`);
+  } finally {
+    if (btn) { btn.disabled = false; delete btn.dataset.tip; }
+  }
+}
+
 function atualizarContador() {
   const sel = musicasGlobal.filter(m => m.selecionada).length;
   const comYt = musicasGlobal.filter(m => m.selecionada && m.ytUrl).length;
@@ -1596,7 +1984,7 @@ function renderPlaceholderRows(total = 7) {
     </li>
   `).join('');
 
-  return `<li class="track-item empty">no playlist loaded yet. paste a spotify link and hit load playlist.</li>${linhas}`;
+  return `<li class="track-item empty">no playlist loaded yet. paste a spotify or youtube playlist link and hit load playlist.</li>${linhas}`;
 }
 
 // Keeps the ghost rows close to the height of a real track row (~47px): the
@@ -2012,7 +2400,7 @@ async function alterarVideoManual(num, ev) {
   if (ev) ev.stopPropagation();
   if (!isAdmin) {
     window.__zbBatchRunning = false;
-    mostrarToast('admin mode required to change videos');
+    mostrarToast('config mode required to change videos');
     return;
   }
 
@@ -2051,6 +2439,21 @@ async function buscarLinksYoutube() {
   if (!selecionadas.length) {
     window.__zbBatchRunning = false;
     return mostrarToast("select at least 1 track!");
+  }
+
+  // a playlist loaded from youtube already has the exact link on every track:
+  // searching again swaps them for search results and spends api quota, so it asks
+  if (playlistYtOrigem) {
+    const seguir = await window.showCustomModal({
+      title: 'links already loaded',
+      message: `this playlist came from youtube: the ${selecionadas.length} selected track(s) already carry their exact link.\n\nsearching again replaces those links with search results and spends youtube api quota.`
+    });
+
+    if (!seguir) {
+      window.__zbBatchRunning = false;
+      log('[info] geração de links cancelada: a playlist do youtube já veio com os links.');
+      return;
+    }
   }
 
   const btn = document.getElementById('btnYt');
@@ -2394,19 +2797,7 @@ function renderPillsOwned() {
   box.querySelectorAll('.pill').forEach(pill => pill.remove());
 
   ownedFiles.forEach(nome => {
-    const pill = document.createElement('span');
-    pill.className = 'pill';
-    pill.textContent = nome;
-
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.className = 'pill-x';
-    remove.setAttribute('aria-label', `remove ${nome}`);
-    remove.innerHTML = '<i class="ph ph-x" aria-hidden="true"></i>';
-    remove.addEventListener('click', () => removerOwned(nome));
-
-    pill.appendChild(remove);
-    box.insertBefore(pill, input);
+    box.insertBefore(criarPill(nome, () => removerOwned(nome)), input);
   });
 
   const count = document.getElementById('ownedCount');

@@ -40,7 +40,7 @@ assets/
   css/   base, components, app, main (the entry that imports the others)
   js/    config, core (shared helpers), download (local agent), extractor (the engine)
 tools/   check-ui.mjs: fails if the markup loses an id, a handler or a styled selector
-PROMPT.md   the design brief for the UI rework
+design_system.md   tokens, components, layout, motion and the JS/CSS contract
 ```
 
 ## check
