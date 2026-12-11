@@ -3,7 +3,7 @@
 // loaded by index.html before extractor.js; shares the page globals.
 // Every keyword check goes through here: the video title AND the channel both
 // count, because "karaoke"/"podcast" often lives in the channel and not in the
-// title. Both sides go through normalizarNome, so "video" drops "Vídeo"/"VIDEO"
+// title. Both sides go through normalizarNome, so "video" drops "VÃ­deo"/"VIDEO"
 // and "ao vivo" drops "Ao Vivo". Returns the keywords that matched (empty = clean).
 function camposBloqueados(campos) {
   if (!keywordsExclusao.length) return [];
@@ -31,13 +31,13 @@ function filtrarResultados(resultados) {
 // ART TRACK PREFERENCE (public + admin)
 // ==========================================
 // Art tracks are the label-delivered uploads youtube builds from a release: the
-// channel is "<artist> - topic" (localized as "- tópico") and the description
-// carries the distributor credit ("provided to youtube by ..." / ℗).
-// A plain "© 20xx" is NOT accepted: compilation channels ("now that's what i call
+// channel is "<artist> - topic" (localized as "- tÃ³pico") and the description
+// carries the distributor credit ("provided to youtube by ..." / â„—).
+// A plain "Â© 20xx" is NOT accepted: compilation channels ("now that's what i call
 // music") carry it and used to be promoted to art track by mistake.
 // Both backends run their candidates through priorizarArtTracks().
-const ART_TRACK_CHANNEL = /\s-\s*(?:topic|t[óo]pico)\s*$/i;
-const ART_TRACK_DESCRIPTION = /provided to youtube by|℗/i;
+const ART_TRACK_CHANNEL = /\s-\s*(?:topic|t[Ã³o]pico)\s*$/i;
+const ART_TRACK_DESCRIPTION = /provided to youtube by|â„—/i;
 
 function ehArtTrack(opt) {
   if (!opt) return false;
@@ -194,7 +194,7 @@ function salvarLinkCache() {
   try {
     localStorage.setItem(STORAGE_KEYS.ytLinks, JSON.stringify(linksCache));
   } catch (e) {
-    log(`[warn] cache de links não salvo: ${e.message}`);
+    log(`[warn] cache de links nÃ£o salvo: ${e.message}`);
   }
 }
 
@@ -257,7 +257,7 @@ function aplicarLinkYt(m, opt, usarYtMusic) {
   // a soundcloud pick is not a search result: the permalink IS the link, there is
   // nothing to cache and "yt music" does not apply
   if (opt.provider === 'sc' && opt.url) {
-    m.ytUrl = opt.url;
+    m.linkUrl = opt.url;
     m.ytTitle = opt.title || m.titulo;
     m.ytChannel = opt.channelTitle || m.artista;
     m.linkSource = 'soundcloud';
@@ -270,7 +270,7 @@ function aplicarLinkYt(m, opt, usarYtMusic) {
 
   const prefixo = usarYtMusic ? "music.youtube.com" : "www.youtube.com";
 
-  m.ytUrl = `https://${prefixo}/watch?v=${opt.id}`;
+  m.linkUrl = `https://${prefixo}/watch?v=${opt.id}`;
   m.ytTitle = opt.title;
   m.ytChannel = opt.channelTitle;
   m.ytArt = opt.artTrack === true || ehArtTrack(opt);
@@ -349,7 +349,7 @@ async function buscarResultadosApi(m) {
 
   for (const termo of montarTermosBusca(m)) {
     const url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=${cfg.maxResults}&q=${encodeURIComponent(termo)}&key=${key}`;
-    log(`[info] [youtube api] buscando opções para: "${termo}"`);
+    log(`[info] [youtube api] buscando opÃ§Ãµes para: "${termo}"`);
 
     const res = await fetchRapido(url, {}, 25000);
     if (!res.ok) {
@@ -370,12 +370,12 @@ async function buscarResultadosApi(m) {
 
     if (resultados.length > 0) return resultados;
     if (brutos.length > 0) {
-      log(`[info] [youtube api] todos os ${brutos.length} vídeos de "${termo}" caíram no filtro de título/artista; tentando o próximo sufixo...`);
-      registrarDiag(m, `${termo}: ${brutos.length} vídeos, 0 válidos`);
+      log(`[info] [youtube api] todos os ${brutos.length} vÃ­deos de "${termo}" caÃ­ram no filtro de tÃ­tulo/artista; tentando o prÃ³ximo sufixo...`);
+      registrarDiag(m, `${termo}: ${brutos.length} vÃ­deos, 0 vÃ¡lidos`);
       continue;
     }
-    registrarDiag(m, `${termo}: 0 vídeos`);
-    log(`[warn] [youtube api] sem resultados para "${termo}"; tentando o próximo sufixo...`);
+    registrarDiag(m, `${termo}: 0 vÃ­deos`);
+    log(`[warn] [youtube api] sem resultados para "${termo}"; tentando o prÃ³ximo sufixo...`);
   }
 
   return [];
@@ -418,12 +418,12 @@ async function buscarResultadosJina(m) {
           const validos = filtrarPorArtista(m, filtrarResultados(brutos));
           resultados = priorizarArtTracks(validos);
           if (resultados.length === 0) {
-            log(`[info] [jina] todos os ${brutos.length} vídeos de "${termo}" caíram no filtro de título/artista.`);
+            log(`[info] [jina] todos os ${brutos.length} vÃ­deos de "${termo}" caÃ­ram no filtro de tÃ­tulo/artista.`);
           }
           break;
         }
         // empty parse is a jina failure, not an absent song: retry
-        log(`[warn] [jina] nenhum vídeo encontrado (tentativa ${tentativa}/3)`);
+        log(`[warn] [jina] nenhum vÃ­deo encontrado (tentativa ${tentativa}/3)`);
       } catch (e) {
         log(`[warn] [jina] tentativa ${tentativa}/3 falhou: ${e.message}`);
       }
@@ -431,8 +431,8 @@ async function buscarResultadosJina(m) {
     }
 
     if (resultados.length > 0) return resultados.slice(0, cfg.maxResults);
-    registrarDiag(m, `${termo}: ${vistos ? `${vistos} vídeos, 0 válidos` : '0 vídeos'}`);
-    log(`[warn] [jina] nenhum vídeo para "${termo}"; tentando o próximo sufixo...`);
+    registrarDiag(m, `${termo}: ${vistos ? `${vistos} vÃ­deos, 0 vÃ¡lidos` : '0 vÃ­deos'}`);
+    log(`[warn] [jina] nenhum vÃ­deo para "${termo}"; tentando o prÃ³ximo sufixo...`);
   }
 
   return [];
@@ -478,7 +478,7 @@ function escolherMelhorResultado(m, opcoes) {
   return validos[0] || null;
 }
 
-// Busca automática em segundo plano: pega o melhor resultado sem abrir modals
+// Busca automÃ¡tica em segundo plano: pega o melhor resultado sem abrir modals
 async function acharVideoAutomatico(m) {
   // a track already resolved before (same playlist or not) skips the search
   const emCache = lerLinkYt(m);
@@ -503,11 +503,11 @@ async function acharVideoAutomatico(m) {
       try {
         const candidatos = await buscarResultadosSc(m);
         if (candidatos.length) {
-          registrarDiag(m, `soundcloud: ${candidatos.length} válido(s), top ${candidatos[0].plays} plays`);
+          registrarDiag(m, `soundcloud: ${candidatos.length} vÃ¡lido(s), top ${candidatos[0].plays} plays`);
           log(`[ok] [soundcloud] faixa #${m.num} resolvida por busca (${candidatos[0].plays} plays).`);
           return candidatos[0];
         }
-        registrarDiag(m, 'soundcloud: nenhum candidato válido');
+        registrarDiag(m, 'soundcloud: nenhum candidato vÃ¡lido');
       } catch (e) {
         scProxyFalhou = e.message;
         registrarDiag(m, `soundcloud: ${e.message}`);
@@ -516,14 +516,14 @@ async function acharVideoAutomatico(m) {
     }
 
     m.erroYt = true;
-    registrarDiag(m, 'nenhum candidato passou em artista + título');
-    log(`[warn] faixa #${m.num} sem candidato aprovado (artista/título).`);
+    registrarDiag(m, 'nenhum candidato passou em artista + tÃ­tulo');
+    log(`[warn] faixa #${m.num} sem candidato aprovado (artista/tÃ­tulo).`);
   }
 
   return escolhido;
 }
 
-// Abre o modal de seleção manual (Zarbig Mode) para escolher entre os 15 resultados
+// Abre o modal de seleÃ§Ã£o manual (Zarbig Mode) para escolher entre os 15 resultados
 async function mostrarModalZarbig(m, opcoes) {
   // valid picks first; rejected ones stay visible for a deliberate override
   opcoes = ordenarPorArtista(m, opcoes);
@@ -598,7 +598,7 @@ async function mostrarModalZarbig(m, opcoes) {
   });
 }
 
-// Botão de alteração manual (gatilho exclusivo do admin / Zarbig Mode)
+// BotÃ£o de alteraÃ§Ã£o manual (gatilho exclusivo do admin / Zarbig Mode)
 async function alterarVideoManual(num, ev) {
   if (window.__zbBatchRunning) { mostrarToast('already running'); return; }
   window.__zbBatchRunning = true;
@@ -628,7 +628,7 @@ async function alterarVideoManual(num, ev) {
   const escolhido = await mostrarModalZarbig(m, opcoes);
   if (escolhido && escolhido.id) {
     aplicarLinkYt(m, escolhido, document.getElementById('chkYtMusic').checked);
-    log(`[ok] [youtube] faixa #${m.num} link encontrado (manual): ${m.ytUrl}`);
+    log(`[ok] [youtube] faixa #${m.num} link encontrado (manual): ${m.linkUrl}`);
     render();
     mostrarToast(`track #${m.num} updated!`);
   }
@@ -636,7 +636,7 @@ async function alterarVideoManual(num, ev) {
   window.__zbBatchRunning = false;
 }
 
-// Execução em lote: admin usa a api oficial, público usa r.jina.ai
+// ExecuÃ§Ã£o em lote: admin usa a api oficial, pÃºblico usa r.jina.ai
 async function buscarLinksYoutube() {
   if (window.__zbBatchRunning) { mostrarToast('already running'); return; }
   window.__zbBatchRunning = true;
@@ -657,7 +657,7 @@ async function buscarLinksYoutube() {
 
     if (!seguir) {
       window.__zbBatchRunning = false;
-      log('[info] geração de links cancelada: a playlist do youtube já veio com os links.');
+      log('[info] geraÃ§Ã£o de links cancelada: a playlist do youtube jÃ¡ veio com os links.');
       return;
     }
   }
@@ -672,7 +672,7 @@ async function buscarLinksYoutube() {
 
     if (!seguir) {
       window.__zbBatchRunning = false;
-      log('[info] geração de links cancelada: a playlist do soundcloud já veio com os links.');
+      log('[info] geraÃ§Ã£o de links cancelada: a playlist do soundcloud jÃ¡ veio com os links.');
       return;
     }
   }
@@ -698,10 +698,10 @@ async function buscarLinksYoutube() {
   const paralelo = isAdmin && !cfg.autoPick ? 1 : concorrencia;
   let concluidas = 0;
 
-  zbProgressoMostrar('links', 'generating links', `0/${total} · ${paralelo} parallel`);
+  zbProgressoMostrar('links', 'generating links', `0/${total} Â· ${paralelo} parallel`);
 
   log(`[info] busca em lote via ${viaApi ? 'youtube api' : 'jina'} (${total} faixas, ${paralelo} em paralelo, delay ${delayMs}ms)`);
-  if (!viaApi) log(`[info] r.jina.ai: ${jinaRpm()} req/min disponíveis (${getJinaKey() ? 'com chave' : 'sem chave'}).`);
+  if (!viaApi) log(`[info] r.jina.ai: ${jinaRpm()} req/min disponÃ­veis (${getJinaKey() ? 'com chave' : 'sem chave'}).`);
 
   await rodarComPool(selecionadas, paralelo, async (m) => {
     m.erroYt = false;
@@ -718,7 +718,7 @@ async function buscarLinksYoutube() {
 
       if (escolhido && (escolhido.id || escolhido.url)) {
         aplicarLinkYt(m, escolhido, usarYtMusic);
-        log(`[ok] [${escolhido.provider === 'sc' ? 'soundcloud' : 'youtube'}] faixa #${m.num} link encontrado: ${m.ytUrl}`);
+        log(`[ok] [${escolhido.provider === 'sc' ? 'soundcloud' : 'youtube'}] faixa #${m.num} link encontrado: ${m.linkUrl}`);
         enfileirarDownloadAuto(m);
       } else if (!(isAdmin && !cfg.autoPick)) {
         m.erroYt = true;
@@ -732,7 +732,7 @@ async function buscarLinksYoutube() {
 
     concluidas++;
     zbProgressoAtualizar('links', (concluidas / total) * 100,
-      `${concluidas}/${total} · ${paralelo}p · ${jinaRequestsNaJanela()}/${jinaRpm()} rpm`);
+      `${concluidas}/${total} Â· ${paralelo}p Â· ${jinaRequestsNaJanela()}/${jinaRpm()} rpm`);
     statusDeBusca(`searching ${concluidas}/${total}...`);
     render();
 
@@ -769,7 +769,7 @@ function rechecarKeywords() {
   if (!musicasGlobal.length) return mostrarToast('no playlist loaded!');
 
   const alvo = musicasGlobal
-    .filter(m => m.ytUrl)
+    .filter(m => m.linkUrl)
     .map(m => ({ track: m, bloqueio: camposBloqueados([m.ytTitle, m.ytChannel]) }))
     .filter(item => item.bloqueio.length);
 
@@ -779,7 +779,7 @@ function rechecarKeywords() {
   }
 
   alvo.forEach(({ track, bloqueio }) => {
-    track.ytUrl = null;
+    track.linkUrl = null;
     track.ytTitle = null;
     track.ytChannel = null;
     track.ytArt = false;
@@ -795,7 +795,7 @@ function rechecarKeywords() {
 
   salvarLinkCache();
   render();
-  log(`[info] ${alvo.length} faixa(s) marcadas por keyword no título/canal do vídeo.`);
+  log(`[info] ${alvo.length} faixa(s) marcadas por keyword no tÃ­tulo/canal do vÃ­deo.`);
   mostrarToast(`${alvo.length} tracks flagged by keywords`);
 }
 
@@ -805,14 +805,14 @@ async function tentarUnica(num, tipo) {
   
   if (tipo === 'yt') {
     log(`=== re-tentando link faixa #${m.num} ===`);
-    zbProgressoMostrar('links', 'retrying track', `#${m.num} · ${m.titulo}`);
+    zbProgressoMostrar('links', 'retrying track', `#${m.num} Â· ${m.titulo}`);
 
     try {
       await prepararRetry(m);
       const res = await acharVideoAutomatico(m);
       if (res && (res.id || res.url)) {
         aplicarLinkYt(m, res, document.getElementById('chkYtMusic').checked);
-        log(`[ok] [${res.provider === 'sc' ? 'soundcloud' : 'youtube'}] faixa #${m.num} link encontrado no retry: ${m.ytUrl}`);
+        log(`[ok] [${res.provider === 'sc' ? 'soundcloud' : 'youtube'}] faixa #${m.num} link encontrado no retry: ${m.linkUrl}`);
         enfileirarDownloadAuto(m);
       } else {
         m.erroYt = true;

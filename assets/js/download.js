@@ -456,7 +456,7 @@ async function garantirPastaDownload() {
 // Selected tracks that already have a link; owned ones are already in the
 // library and stay out of the batch.
 function tracksParaDownload() {
-  return musicasGlobal.filter(m => m.selecionada && m.ytUrl && !m.jaTenho);
+  return musicasGlobal.filter(m => m.selecionada && m.linkUrl && !m.jaTenho);
 }
 
 // A run walks the whole selection: the batch size is only the chunk sent to the
@@ -506,7 +506,7 @@ async function iniciarDownload() {
   zbDownloading = true;
   zbAgentOnline = true;
   renderAgentStatus();
-  zbProgressoMostrar('download', 'downloading audio', `batch 0/${zbDl.lotes} · 0/${zbDl.alvo}`);
+  zbProgressoMostrar('download', 'downloading audio', `batch 0/${zbDl.lotes} Â· 0/${zbDl.alvo}`);
 
   executarLoteDownload();
 }
@@ -538,7 +538,7 @@ async function executarLoteDownload() {
         folder: pastaDownload(),
         items: fatia.map(m => ({
           num: m.num,
-          url: m.ytUrl,
+          url: m.linkUrl,
           artist: m.artista,
           title: m.titulo
         })),
@@ -556,7 +556,7 @@ async function executarLoteDownload() {
 
   zbCurrentJob = dados.jobId;
   atualizarBarraDownload(zbDl.feitos, zbDl.alvo, true,
-    `batch ${zbDl.lote}/${zbDl.lotes} · ${zbDl.feitos}/${zbDl.alvo}`);
+    `batch ${zbDl.lote}/${zbDl.lotes} Â· ${zbDl.feitos}/${zbDl.alvo}`);
   definirStatusDownload(`batch ${zbDl.lote}/${zbDl.lotes}: 0/${Number(dados.total) || fatia.length}`);
   acompanharDownload(dados.jobId);
 }
@@ -581,9 +581,9 @@ async function acompanharDownload(jobId) {
   const feitos = zbDl.feitos + done;
 
   atualizarBarraDownload(feitos, zbDl.alvo, true,
-    `batch ${zbDl.lote}/${zbDl.lotes} · ${feitos}/${zbDl.alvo}${atual && atual.title ? ` · ${atual.title}` : ''}`);
+    `batch ${zbDl.lote}/${zbDl.lotes} Â· ${feitos}/${zbDl.alvo}${atual && atual.title ? ` Â· ${atual.title}` : ''}`);
   definirStatusDownload(dados.state === 'running'
-    ? `batch ${zbDl.lote}/${zbDl.lotes} · ${dados.workers || 3}w: ${done}/${total}`
+    ? `batch ${zbDl.lote}/${zbDl.lotes} Â· ${dados.workers || 3}w: ${done}/${total}`
     : `batch ${dados.state}`);
 
   if (dados.state === 'running') {
@@ -660,7 +660,7 @@ let zbAutoRodando = false;
 // Admin only, opt-in: every resolved link goes straight to the agent. The queue
 // keeps one job at a time, the agent refuses a second one with 409.
 window.zbAutoBaixar = function (m) {
-  if (!m || !m.ytUrl) return;
+  if (!m || !m.linkUrl) return;
   if (typeof isAdmin === 'undefined' || !isAdmin) return;
   if (!getAdminCfg().autoDownload) return;
   if (!plataformaSuportada() || !tokenAgente() || !pastaDownload()) return;
@@ -676,7 +676,7 @@ async function processarFilaAuto() {
   try {
     while (zbAutoFila.length) {
       const m = zbAutoFila.shift();
-      if (!m.ytUrl) continue;
+      if (!m.linkUrl) continue;
 
       const cfg = getAdminCfg();
       try {
@@ -684,7 +684,7 @@ async function processarFilaAuto() {
           method: 'POST',
           body: {
             folder: pastaDownload(),
-            items: [{ num: m.num, url: m.ytUrl, artist: m.artista, title: m.titulo }],
+            items: [{ num: m.num, url: m.linkUrl, artist: m.artista, title: m.titulo }],
             cfg: { timeout: cfg.dlTimeoutS, useCookies: cfg.useCookies, cookieBrowser: cfg.cookieBrowser }
           }
         });
@@ -771,7 +771,7 @@ window.zbDlBadgeHtml = function (m) {
 
   if (dl.state === 'downloading') {
     const pct = Math.round(Number(dl.progress) || 0);
-    const rotulo = pct > 0 ? `dl ${pct}%` : 'dl…';
+    const rotulo = pct > 0 ? `dl ${pct}%` : 'dlâ€¦';
     return `<span id="${id}" class="dl-badge is-downloading" title="downloading ${pct}%">${rotulo}</span>`;
   }
 

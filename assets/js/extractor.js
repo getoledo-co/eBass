@@ -13,7 +13,7 @@ const DEFAULT_SUFFIXES = ['topic', 'official audio'];
 const COOKIE_BROWSERS = ['chrome', 'edge', 'firefox'];
 // seeded the first time the page runs (no key in localStorage): drops uploads
 // that are not the track itself. after that the pills are whatever the user
-// made them — an empty list is a real choice and is never re-seeded.
+// made them â€” an empty list is a real choice and is never re-seeded.
 const DEFAULT_EXCLUDE_KEYWORDS = [
   'video', 'live', 'ao vivo', 'from the basement', 'tiny desk',
   'interview', 'podcast', 'reaction', 'tutorial', 'making of',
@@ -312,7 +312,7 @@ function salvarKeywordsExclusao() {
   try {
     localStorage.setItem(STORAGE_KEYS.excludeKeywords, keywordsExclusao.join(', '));
   } catch (e) {
-    log('[warn] não foi possível salvar as keywords de exclusão.');
+    log('[warn] nÃ£o foi possÃ­vel salvar as keywords de exclusÃ£o.');
   }
 }
 
@@ -412,7 +412,7 @@ function salvarUrlPlaylist() {
   try {
     localStorage.setItem(STORAGE_KEYS.playlistUrl, input.value.trim());
   } catch (e) {
-    log('[warn] não foi possível salvar a url da playlist.');
+    log('[warn] nÃ£o foi possÃ­vel salvar a url da playlist.');
   }
 }
 
@@ -442,7 +442,7 @@ function salvarHistoricoUrl(url) {
     lista.unshift(limpa);
     localStorage.setItem(STORAGE_KEYS.urlHistory, JSON.stringify(lista.slice(0, HISTORICO_URLS_MAX)));
   } catch (e) {
-    log(`[warn] histórico de urls não salvo: ${e.message}`);
+    log(`[warn] histÃ³rico de urls nÃ£o salvo: ${e.message}`);
   }
 }
 
@@ -683,7 +683,7 @@ function jinaChecarRecusa(res) {
   jinaAviso = `jina ${res.status}: sem chave (20/min)`;
   log(`[warn] [jina] key esgotada (${res.status} ${motivo}); seguindo sem chave (~20 req/min).`);
   // config mode is where the key now lives, so the hint names that path
-  mostrarToast(`${jinaAviso} — save your own key in ` + 'config › jina key');
+  mostrarToast(`${jinaAviso} â€” save your own key in ` + 'config â€º jina key');
   // the run header and the progress strip carry it too: a toast lasts 3s
   statusDeBusca(document.getElementById('status') ? document.getElementById('status').innerText : '');
   return true;
@@ -694,7 +694,7 @@ function statusDeBusca(texto) {
   const alvo = document.getElementById('status');
   if (!alvo) return;
   alvo.dataset.warn = jinaAviso ? '1' : '0';
-  alvo.innerText = jinaAviso ? `${texto} · ${jinaAviso}` : texto;
+  alvo.innerText = jinaAviso ? `${texto} Â· ${jinaAviso}` : texto;
 }
 
 // Plain readout for the playlist load: keeps the quota flag honest and drops the
@@ -720,7 +720,7 @@ async function jinaAguardarVaga() {
       return;
     }
     // budget exhausted: tell the user why nothing is moving instead of hanging silent
-    zbProgressoAtualizar('links', 0, `aguardando cota r.jina.ai (${rpm}/min)…`);
+    zbProgressoAtualizar('links', 0, `aguardando cota r.jina.ai (${rpm}/min)â€¦`);
     await sleep(1000);
   }
 }
@@ -1243,7 +1243,7 @@ async function extrair() {
   } catch (e) {
     status.dataset.warn = '0';
     falharStatus(`error: ${e.message}`);
-    log(`erro na extração: ${e.message}`);
+    log(`erro na extraÃ§Ã£o: ${e.message}`);
   } finally {
     if (btn) { btn.disabled = false; delete btn.dataset.tip; }
   }
@@ -1274,7 +1274,7 @@ function criarObjetoMusica(num, tit, art) {
     titulo: limparTextoSpotify(tit),
     artista: limparTextoSpotify(art),
     selecionada: true,
-    ytUrl: null,        // the resolved link, whatever the provider (see linkSource)
+    linkUrl: null,        // the resolved link, whatever the provider (see linkSource)
     ytTitle: null,
     ytChannel: null,
     ytArt: false,
@@ -1290,7 +1290,7 @@ function criarObjetoMusica(num, tit, art) {
 
 function atualizarContador() {
   const sel = musicasGlobal.filter(m => m.selecionada).length;
-  const comYt = musicasGlobal.filter(m => m.selecionada && m.ytUrl).length;
+  const comYt = musicasGlobal.filter(m => m.selecionada && m.linkUrl).length;
   document.getElementById('selCount').innerText = `${sel} selected (link: ${comYt})`;
 }
 
@@ -1342,7 +1342,7 @@ function copiarLinkUnico(num, ev) {
   if (!m) return;
 
   let links = [];
-  if (m.ytUrl) links.push(m.ytUrl);
+  if (m.linkUrl) links.push(m.linkUrl);
 
   if (links.length === 0) {
     mostrarToast("no link to copy yet!");
@@ -1416,11 +1416,11 @@ function render() {
 
   lista.innerHTML = filtradas.map(m => {
     let badgeYt = `<span class="yt-badge" id="badge-yt-${m.num}">no link</span>`;
-    if (m.ytUrl) {
+    if (m.linkUrl) {
       // the resolved link names its provider, so a soundcloud link is never read
       // as a youtube one
       const rotulo = m.linkSource === 'soundcloud' ? 'sc link' : 'yt link';
-      badgeYt = `<a href="${m.ytUrl}" target="_blank" class="yt-badge ok" onclick="event.stopPropagation()">${rotulo}</a>`;
+      badgeYt = `<a href="${m.linkUrl}" target="_blank" class="yt-badge ok" onclick="event.stopPropagation()">${rotulo}</a>`;
     } else if (m.erroYt) {
       // hover report: every term tried and why nothing was accepted
       const relatorio = Array.isArray(m.diag) && m.diag.length ? m.diag.join('\n') : 'search failed';
@@ -1439,7 +1439,7 @@ function render() {
     }
 
     let changeVideoBtn = '';
-    if (isAdmin && m.ytUrl) {
+    if (isAdmin && m.linkUrl) {
       changeVideoBtn = `<button class="copy-btn" onclick="alterarVideoManual(${m.num}, event)" title="change video"><i class="ph ph-pencil-simple" aria-hidden="true"></i></button>`;
     }
 
@@ -1450,7 +1450,7 @@ function render() {
     const faltandoVideo = [];
     if (m.artistaOk === false) faltandoVideo.push('artist');
     if (m.tituloOk === false) faltandoVideo.push('title');
-    const avisoVideo = (m.ytUrl && faltandoVideo.length)
+    const avisoVideo = (m.linkUrl && faltandoVideo.length)
       ? `<span class="artist-warn" role="img" aria-label="${faltandoVideo.join(' and ')} not found in the video" title="${faltandoVideo.join(' and ')} not found in the video"><i class="ph ph-warning" aria-hidden="true"></i></span>`
       : '';
     // download state lives in extractor-download.js: one hook keeps it out of here
@@ -1472,7 +1472,7 @@ function render() {
           ${artBadge}
           ${badgeYt}
           ${changeVideoBtn}
-          ${m.ytUrl ? `<button class="copy-btn" onclick="copiarLinkUnico(${m.num}, event)" title="copy link"><i class="ph ph-copy" aria-hidden="true"></i></button>` : ''}
+          ${m.linkUrl ? `<button class="copy-btn" onclick="copiarLinkUnico(${m.num}, event)" title="copy link"><i class="ph ph-copy" aria-hidden="true"></i></button>` : ''}
         </div>
       </li>
     `;
@@ -1495,7 +1495,7 @@ function render() {
 function copiarApenasLinks() {
   const urls = musicasGlobal
     .filter(m => m.selecionada)
-    .map(m => m.ytUrl)
+    .map(m => m.linkUrl)
     .filter(url => url); 
 
   if (!urls.length) return mostrarToast("no links generated for selected tracks!");
@@ -1505,7 +1505,7 @@ function copiarApenasLinks() {
 function baixarTxt() {
   const linhas = musicasGlobal.filter(m => m.selecionada).map(m => {
     let texto = `${m.num}. ${m.titulo} - ${m.artista}`;
-    if (m.ytUrl) texto += `\n   📺 link: ${m.ytUrl}`;
+    if (m.linkUrl) texto += `\n   ðŸ“º link: ${m.linkUrl}`;
     return texto;
   }).join('\n\n');
   
@@ -1545,7 +1545,7 @@ function selecionarFalhas() {
   mostrarToast(`checked ${falhas.length} failed tracks!`);
 }
 
-// Inverte a seleção das faixas visíveis (respeitando o filtro de busca).
+// Inverte a seleÃ§Ã£o das faixas visÃ­veis (respeitando o filtro de busca).
 function inverterSelecao() {
   const q = document.getElementById('busca').value.toLowerCase();
   let alteradas = 0;
@@ -1562,13 +1562,13 @@ function inverterSelecao() {
 }
 
 // Retry is selection-blind on purpose: every track without a link (or marked as
-// failed) is tried again, checked or not. Owned tracks stay out — they are not
+// failed) is tried again, checked or not. Owned tracks stay out â€” they are not
 // part of this run.
 async function retentarFalhas() {
   if (window.__zbBatchRunning) { mostrarToast('already running'); return; }
   window.__zbBatchRunning = true;
 
-  const falhas = musicasGlobal.filter(m => !m.jaTenho && (m.erroYt || !m.ytUrl));
+  const falhas = musicasGlobal.filter(m => !m.jaTenho && (m.erroYt || !m.linkUrl));
   if (!falhas.length) {
     window.__zbBatchRunning = false;
     return mostrarToast('no failed tracks to retry!');
@@ -1592,7 +1592,7 @@ async function retentarFalhas() {
       const res = await acharVideoAutomatico(m);
       if (res && (res.id || res.url)) {
         aplicarLinkYt(m, res, usarYtMusic);
-        log(`[ok] [retry] faixa #${m.num} link encontrado: ${m.ytUrl}`);
+        log(`[ok] [retry] faixa #${m.num} link encontrado: ${m.linkUrl}`);
         enfileirarDownloadAuto(m);
       } else {
         // nothing accepted: the track has to keep its failed state, otherwise the
@@ -1605,7 +1605,7 @@ async function retentarFalhas() {
     }
 
     feitas++;
-    zbProgressoAtualizar('links', (feitas / falhas.length) * 100, `${feitas}/${falhas.length} · ${m.titulo}`);
+    zbProgressoAtualizar('links', (feitas / falhas.length) * 100, `${feitas}/${falhas.length} Â· ${m.titulo}`);
     render();
     await sleep(delayMs);
   }
@@ -1624,7 +1624,7 @@ async function retentarFalhas() {
 async function resetarLinks() {
   if (!musicasGlobal.length) return mostrarToast('no playlist loaded!');
 
-  const comLink = musicasGlobal.filter(m => m.ytUrl).length;
+  const comLink = musicasGlobal.filter(m => m.linkUrl).length;
   if (!comLink) return mostrarToast('no links to reset in this playlist');
 
   const confirmado = await window.showCustomModal({
@@ -1635,7 +1635,7 @@ async function resetarLinks() {
   if (!confirmado) return;
 
   musicasGlobal.forEach(m => {
-    m.ytUrl = null;
+    m.linkUrl = null;
     m.ytTitle = null;
     m.ytChannel = null;
     m.ytArt = false;
@@ -1670,7 +1670,7 @@ async function limparCacheLinks() {
   mostrarToast('saved links cleared!');
 }
 
-// Normaliza nomes de arquivos/títulos para comparar sem acento, extensão ou pontuação.
+// Normaliza nomes de arquivos/tÃ­tulos para comparar sem acento, extensÃ£o ou pontuaÃ§Ã£o.
 function normalizarNome(valor) {
   return (valor || '')
     .toLowerCase()
@@ -1894,7 +1894,7 @@ function onPastaSelecionada(event) {
   event.target.value = '';
 }
 
-// Marca (sem apagar nada) as faixas que já existem na biblioteca local.
+// Marca (sem apagar nada) as faixas que jÃ¡ existem na biblioteca local.
 function aplicarFiltroExclusao() {
   if (!musicasGlobal.length) return mostrarToast('no playlist loaded!');
   if (!ownedFiles.length) return mostrarToast('type a file name or scan a folder first!');
@@ -1917,17 +1917,17 @@ function aplicarFiltroExclusao() {
   });
 
   render();
-  log(`[info] filtro "já tenho": ${marcadas} faixas marcadas como owned.`);
+  log(`[info] filtro "jÃ¡ tenho": ${marcadas} faixas marcadas como owned.`);
   mostrarToast(marcadas ? `marked ${marcadas} tracks as owned` : 'no owned tracks matched');
 }
 
-// Exporta a seleção como "artista - titulo | url". The single copy action of the
+// Exporta a seleÃ§Ã£o como "artista - titulo | url". The single copy action of the
 // export list: it replaces the old auto-copy loop.
 function copiarTudo() {
-  const faixas = musicasGlobal.filter(m => m.selecionada && m.ytUrl);
+  const faixas = musicasGlobal.filter(m => m.selecionada && m.linkUrl);
   if (!faixas.length) return mostrarToast('no generated links for selected tracks!');
 
-  const texto = faixas.map(m => `${m.artista} - ${m.titulo} | ${m.ytUrl}`).join('\n');
+  const texto = faixas.map(m => `${m.artista} - ${m.titulo} | ${m.linkUrl}`).join('\n');
   window.copyText(texto, `copied ${faixas.length} tracks!`);
 }
 
@@ -1942,7 +1942,7 @@ function baixarCsv() {
   const linhas = ['num,titulo,artista,yt_url,yt_title,yt_channel'];
 
   faixas.forEach(m => {
-    linhas.push([m.num, m.titulo, m.artista, m.ytUrl || '', m.ytTitle || '', m.ytChannel || ''].map(escapar).join(','));
+    linhas.push([m.num, m.titulo, m.artista, m.linkUrl || '', m.ytTitle || '', m.ytChannel || ''].map(escapar).join(','));
   });
 
   const a = document.createElement('a');
