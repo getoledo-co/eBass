@@ -4,7 +4,8 @@ import fs from 'node:fs';
 
 const html = fs.readFileSync('index.html', 'utf8');
 const statics = new Set([...html.matchAll(/\bid="([A-Za-z0-9_-]+)"/g)].map((m) => m[1]));
-const js = ['assets/js/extractor.js', 'assets/js/download.js', 'assets/js/core.js']
+const js = ['assets/js/extractor.js', 'assets/js/download.js', 'assets/js/core.js',
+  'assets/js/sources.js', 'assets/js/links.js']
   .map((f) => fs.readFileSync(f, 'utf8')).join('\n');
 
 const need = [...new Set([...js.matchAll(/getElementById\(\s*['"`]([A-Za-z0-9_-]+)/g)]
