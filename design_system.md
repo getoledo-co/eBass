@@ -555,6 +555,9 @@ takes height away from `main`.
 `--card-bg-2` plate under the list, `--space-3/4` padding, top hairline.
 Order is fixed: youtube-music switch → `#btnYt` (full width primary) → `.dl-row`
 (`#btnDl` grows, `#btnDlFolder` 30×30 icon) → `#dlFolderInfo` help line (ellipsis).
+Both buttons of `.dl-row` share one height: the folder picker drops the fixed
+30px of `.icon-square`, stretches to the row and stays square with
+`aspect-ratio: 1`.
 
 While the agent is online `renderAgentStatus()` latches `.is-ready` on `#btnDl`:
 the label lifts from `--text-dim` to `--text`, and hover goes `--primary` on text
