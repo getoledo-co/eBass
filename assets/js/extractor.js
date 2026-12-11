@@ -2032,9 +2032,9 @@ async function buscarViaProxy(alvo) {
 
   const texto = await res.text();
 
-  if (res.status === 401) throw new Error('proxy rejected the token (401)');
-  if (res.status === 403) throw new Error('proxy refused this origin (403)');
-  if (!res.ok) throw new Error(`proxy http ${res.status}`);
+  if (res.status === 401) throw new Error(`proxy/api rejected (401): ${texto.slice(0, 60) || 'no body'}`);
+  if (res.status === 403) throw new Error(`proxy refused this origin (403): ${texto.slice(0, 60) || 'no body'}`);
+  if (!res.ok) throw new Error(`proxy http ${res.status}: ${texto.slice(0, 60)}`);
 
   return texto;
 }
@@ -2088,6 +2088,7 @@ async function obterClientIdSc(recarregar) {
 
 async function buscarApiSc(caminho, tentativa = 1) {
   const cid = await obterClientIdSc(tentativa > 1);
+  if (!cid) throw new Error('soundcloud client id unavailable');
   const separador = caminho.includes('?') ? '&' : '?';
   const dados = parseJsonSc(await buscarViaProxy(`${SC_API}${caminho}${separador}client_id=${cid}`));
 
@@ -2143,13 +2144,19 @@ async function buscarResultadosSc(m) {
 // `representation=full` is the only form that includes the tracks array (a bare
 // /playlists/{id} answers 401, and /playlists/{id}/tracks does not exist).
 async function buscarFaixasDoSetSc(playlistId) {
-  const dados = await buscarApiSc(`/playlists/${playlistId}?representation=full`);
-  const lista = dados.tracks || dados.collection || [];
-  const faixas = lista.map(trackScParaFaixa).filter(Boolean);
+  let faixas = [];
 
-  const total = Number(dados.track_count) || 0;
-  if (total && faixas.length < total) {
-    log(`[warn] [soundcloud] o set tem ${total} faixas e a api devolveu ${faixas.length}.`);
+  // the api sometimes answers a short page under load: ask again before believing
+  // that the set is smaller than it says it is
+  for (let tentativa = 1; tentativa <= 2; tentativa++) {
+    const dados = await buscarApiSc(`/playlists/${playlistId}?representation=full`);
+    const lista = dados.tracks || dados.collection || [];
+    faixas = lista.map(trackScParaFaixa).filter(Boolean);
+
+    const total = Number(dados.track_count) || 0;
+    if (!total || faixas.length >= total) break;
+    if (tentativa === 1) log(`[info] [soundcloud] api devolveu ${faixas.length}/${total}; pedindo de novo.`);
+    else log(`[warn] [soundcloud] o set tem ${total} faixas e a api devolveu ${faixas.length}.`);
   }
 
   return faixas;
@@ -2199,6 +2206,11 @@ async function buscarPlaylistSc(alvo) {
 
   const dados = lerHidratacaoSc(await res.text());
   if (!dados) throw new Error('soundcloud page without track data (private, deleted or blocked)');
+
+  // the page also carries the api client id: keep it, so the playlist request does
+  // not need a second round trip
+  const api = dados.find(d => d && d.hydratable === 'apiClient');
+  if (api && api.data && api.data.id) salvarClientIdSc(api.data.id);
 
   const set = dados.find(d => d && d.hydratable === 'playlist');
   const som = dados.find(d => d && d.hydratable === 'sound');
