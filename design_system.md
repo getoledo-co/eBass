@@ -446,6 +446,10 @@ uppercase, `0.08em`, tabular, 1px `--line-2`, transparent.
 | `.art-badge` | official label upload | `--primary` |
 | `.artist-warn` | resolved, but artist/title not found in the video | `--warn` + `--warn-soft`, carries a warning icon |
 
+`.yt-badge.err` is also the state `recheck filter` puts a row in: the saved pick
+carried an excluded keyword in its title or channel, so the link was dropped
+(and its cache entry with it) and the tooltip names the keyword that matched.
+
 Never add a badge that is only a colour: every chip carries text or an icon too
 (WCAG 1.4.1), which is why `--err` / `--warn` always come with a label or shape.
 
@@ -457,16 +461,16 @@ uppercase `0.62rem` on `--primary` with `--primary-ink` text, and `::before`
 draws a 5px rotated square as the caret. It appears on `:hover` **and**
 `:focus-visible`, so keyboard users get it too. In `#trackToolbar` the first and
 last switch anchor their label inward instead of centering, so it never leaves
-the panel edge. `#btnAdminToggle`, `#btnAdminClose` and `#btnExpand` sit on a top edge
-(header, drawer head, results head), where a tooltip above the button would leave
-the viewport — and `#resCard` clips its children anyway: those three open
+the panel edge. `#btnAdminToggle`, `#btnAdminClose`, `#btnExpand` and
+`#btnFilterToggle` sit against a panel edge (header, drawer head, results head,
+title filter head), where a tooltip above the button would leave the viewport or
+be clipped by the panel — `#resCard` clips its children too: those four open
 **downward**, right-aligned to the button.
 `#btnDlFolder` sits at the right end of `.res-footer`, inside `#resCard`, which
 clips its children: its label is right-aligned to the button for the same
-reason. `#btnFilterToggle` (the caret of the 280px settings column) is anchored
-the same way: centered, half of `collapse title filter` landed outside the column
-and turned it into a sideways scroller. `#btnOwnedView` in playlist tools takes
-the same anchor, for the same edge.
+reason. `#btnOwnedView` in playlist tools opens upward but right-aligned:
+centered, half of its label landed outside the 280px column and turned it into a
+sideways scroller.
 
 ### 5.9 Modal (`showCustomModal`)
 

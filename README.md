@@ -13,7 +13,8 @@ minutes.
   the right upload wins over a bigger but wrong one
 - **already-owned filter**: paste the filenames from your local crate and it unchecks
   what you already have
-- **keyword exclusion**: skip anything whose title contains a word you list
+- **keyword exclusion**: skip anything whose title **or channel** contains a word you
+  list, and re-check the saved links when the list changes
 - **optional download** through a local agent that saves the audio to disk
 - **export** as csv, txt, artist-title-link list, or bare links
 

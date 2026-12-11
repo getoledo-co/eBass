@@ -562,14 +562,17 @@ function iniciarHistoricoUrls() {
   });
 }
 
-// true when the video title contains any excluded keyword. Both sides go
-// through normalizarNome, so "video" drops "Vídeo"/"VIDEO" and "ao vivo" drops
-// "Ao Vivo".
-function tituloBloqueado(titulo) {
-  if (!keywordsExclusao.length) return false;
+// Every keyword check goes through here: the video title AND the channel both
+// count, because "karaoke"/"podcast" often lives in the channel and not in the
+// title. Both sides go through normalizarNome, so "video" drops "Vídeo"/"VIDEO"
+// and "ao vivo" drops "Ao Vivo". Returns the keywords that matched (empty = clean).
+function camposBloqueados(campos) {
+  if (!keywordsExclusao.length) return [];
 
-  const alvo = normalizarNome(titulo);
-  return keywordsExclusao.some(k => k && alvo.includes(k));
+  const textos = campos.filter(Boolean).map(normalizarNome);
+  if (!textos.length) return [];
+
+  return keywordsExclusao.filter(k => k && textos.some(t => t.includes(k)));
 }
 
 // Drops blocked results and counts them for the batch toast.
@@ -577,9 +580,10 @@ function filtrarResultados(resultados) {
   if (!keywordsExclusao.length) return resultados;
 
   return resultados.filter(opt => {
-    if (!tituloBloqueado(opt.title)) return true;
+    const bloqueio = camposBloqueados([opt.title, opt.channelTitle]);
+    if (!bloqueio.length) return true;
     descartesFiltro++;
-    log(`[filtro] descartado pelo título: "${opt.title}"`);
+    log(`[filtro] descartado por keyword (${bloqueio.join(', ')}): "${opt.title}" / canal "${opt.channelTitle || '-'}"`);
     return false;
   });
 }
@@ -784,14 +788,15 @@ function cachearLinkYt(m, opt) {
   agendarSalvarLinkCache();
 }
 
-// Cached option for this track, or null. A cached video whose title is now
-// blocked by the exclude keywords is ignored, so the filter still wins.
+// Cached option for this track, or null. A cached video whose title or channel is
+// now blocked by the exclude keywords is ignored, so the filter still wins.
 function lerLinkYt(m) {
   const item = linksCache[chaveLinkYt(m)];
   if (!item) return null;
 
-  if (tituloBloqueado(item.title)) {
-    log(`[filtro] link em cache descartado pelo título: "${item.title}"`);
+  const bloqueio = camposBloqueados([item.title, item.channel]);
+  if (bloqueio.length) {
+    log(`[filtro] link em cache descartado por keyword (${bloqueio.join(', ')}): "${item.title}" / canal "${item.channel || '-'}"`);
     return null;
   }
 
@@ -2584,18 +2589,42 @@ function enfileirarDownloadAuto(m) {
   if (window.zbAutoBaixar) window.zbAutoBaixar(m);
 }
 
-// Marks every track whose resolved video title has an excluded keyword, so
-// `retry failed` re-searches them with the new keyword list.
+// Marks every track whose saved video carries an excluded keyword in the title OR
+// the channel. The blocked link is dropped, not just flagged: a flagged track that
+// keeps its url still shows the green link badge, is still copied on export and is
+// still cached for the next load. Dropping the pick puts the row back to
+// "error (retry)", so `retry failed` searches it again with the current list.
 function rechecarKeywords() {
-  const alvo = musicasGlobal.filter(m => m.ytUrl && tituloBloqueado(m.ytTitle || ''));
+  if (!musicasGlobal.length) return mostrarToast('no playlist loaded!');
+
+  const alvo = musicasGlobal
+    .filter(m => m.ytUrl)
+    .map(m => ({ track: m, bloqueio: camposBloqueados([m.ytTitle, m.ytChannel]) }))
+    .filter(item => item.bloqueio.length);
+
   if (!alvo.length) {
     mostrarToast('no saved link matches the keywords');
     return;
   }
 
-  alvo.forEach(m => { m.erroYt = true; });
+  alvo.forEach(({ track, bloqueio }) => {
+    track.ytUrl = null;
+    track.ytTitle = null;
+    track.ytChannel = null;
+    track.ytArt = false;
+    track.artistaOk = true;
+    track.tituloOk = true;
+    track.erroYt = true;
+    // the reason rides the error badge tooltip
+    track.diag = [`blocked by keyword: ${bloqueio.join(', ')}`];
+    // the cached pick is the same blocked video: forget it, or the next load
+    // would hand it back without searching
+    delete linksCache[chaveLinkYt(track)];
+  });
+
+  salvarLinkCache();
   render();
-  log(`[info] ${alvo.length} faixa(s) marcadas por keyword no título do vídeo.`);
+  log(`[info] ${alvo.length} faixa(s) marcadas por keyword no título/canal do vídeo.`);
   mostrarToast(`${alvo.length} tracks flagged by keywords`);
 }
 
