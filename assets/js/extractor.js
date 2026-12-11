@@ -2144,19 +2144,27 @@ async function buscarResultadosSc(m) {
 // `representation=full` is the only form that includes the tracks array (a bare
 // /playlists/{id} answers 401, and /playlists/{id}/tracks does not exist).
 async function buscarFaixasDoSetSc(playlistId) {
-  let faixas = [];
+  const dados = await buscarApiSc(`/playlists/${playlistId}?representation=full`);
+  const lista = dados.tracks || dados.collection || [];
 
-  // the api sometimes answers a short page under load: ask again before believing
-  // that the set is smaller than it says it is
-  for (let tentativa = 1; tentativa <= 2; tentativa++) {
-    const dados = await buscarApiSc(`/playlists/${playlistId}?representation=full`);
-    const lista = dados.tracks || dados.collection || [];
-    faixas = lista.map(trackScParaFaixa).filter(Boolean);
+  // the playlist only hydrates the first tracks; the rest come as {id, kind,
+  // policy} stubs. one /tracks?ids= call fills every gap in 50s.
+  const faltando = lista.filter(t => t && !t.permalink_url && t.id).map(t => t.id);
+  const completos = {};
 
-    const total = Number(dados.track_count) || 0;
-    if (!total || faixas.length >= total) break;
-    if (tentativa === 1) log(`[info] [soundcloud] api devolveu ${faixas.length}/${total}; pedindo de novo.`);
-    else log(`[warn] [soundcloud] o set tem ${total} faixas e a api devolveu ${faixas.length}.`);
+  for (let i = 0; i < faltando.length; i += 50) {
+    const lote = await buscarApiSc(`/tracks?ids=${faltando.slice(i, i + 50).join(',')}`);
+    const itens = Array.isArray(lote) ? lote : (lote.collection || []);
+    itens.forEach(t => { if (t && t.id) completos[t.id] = t; });
+  }
+
+  const faixas = lista
+    .map(t => trackScParaFaixa(t && t.permalink_url ? t : completos[t && t.id]))
+    .filter(Boolean);
+
+  const total = Number(dados.track_count) || 0;
+  if (total && faixas.length < total) {
+    log(`[warn] [soundcloud] o set tem ${total} faixas e só ${faixas.length} puderam ser lidas.`);
   }
 
   return faixas;
