@@ -2139,19 +2139,17 @@ async function buscarResultadosSc(m) {
   return ordenarPorPlays(validos);
 }
 
-// Full set: the page only ships the first tracks, the api has all of them.
+// Full set. The page only ships the first tracks; the api carries them all, and
+// `representation=full` is the only form that includes the tracks array (a bare
+// /playlists/{id} answers 401, and /playlists/{id}/tracks does not exist).
 async function buscarFaixasDoSetSc(playlistId) {
-  const faixas = [];
-  const passo = 200;
+  const dados = await buscarApiSc(`/playlists/${playlistId}?representation=full`);
+  const lista = dados.tracks || dados.collection || [];
+  const faixas = lista.map(trackScParaFaixa).filter(Boolean);
 
-  for (let offset = 0; offset < 2000; offset += passo) {
-    const dados = await buscarApiSc(`/playlists/${playlistId}/tracks?limit=${passo}&offset=${offset}`);
-    const lote = dados.collection || [];
-    lote.forEach(t => {
-      const faixa = trackScParaFaixa(t);
-      if (faixa) faixas.push(faixa);
-    });
-    if (lote.length < passo) break;
+  const total = Number(dados.track_count) || 0;
+  if (total && faixas.length < total) {
+    log(`[warn] [soundcloud] o set tem ${total} faixas e a api devolveu ${faixas.length}.`);
   }
 
   return faixas;
