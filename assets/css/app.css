@@ -190,9 +190,17 @@ main.layout {
 .col-results { grid-area: results; }
 .col-controls { grid-area: settings; }
 
-/* the two side columns scroll inside themselves; the list has its own scroller */
+/* the two side columns scroll inside themselves; the list has its own scroller.
+   horizontal overflow is never wanted here: the only thing that ever stuck out
+   was a centered tooltip on a caret that sits against the column edge */
 .col-source,
-.col-controls { min-height: 0; overflow-y: auto; }
+.col-controls { min-height: 0; overflow-y: auto; overflow-x: hidden; }
+
+/* no rail of its own inside the columns: the scroll is still there for the wheel,
+   the trackpad and the keyboard, it just does not paint a second vertical line
+   right next to the panel edge. the scroll tokens stay as base.css defines them */
+.col-source::-webkit-scrollbar,
+.col-controls::-webkit-scrollbar { width: 0; height: 0; }
 
 /* results card takes the available column height, list scrolls inside it */
 main.layout.stretch-results .col-results { height: 100%; min-height: 0; }
@@ -474,6 +482,16 @@ main.layout.stretch-results #lista.track-list { max-height: none; }
 }
 
 /* ---- settings zone --------------------------------------------------- */
+
+/* the title filter caret sits on the right edge of the 280px column: its tooltip
+   anchors to that edge instead of centering, so half of the label does not land
+   outside the column (same reason as #btnDlFolder in components.css) */
+#btnFilterToggle::after { left: auto; right: 0; transform: translate(0, 3px) scale(0.96); }
+#btnFilterToggle::before { left: auto; right: 12px; transform: translate(0, 3px) rotate(45deg); }
+#btnFilterToggle:hover::after,
+#btnFilterToggle:focus-visible::after { transform: translate(0, 0) scale(1); }
+#btnFilterToggle:hover::before,
+#btnFilterToggle:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
 
 /* sub-group label inside the admin / tools plate */
 .admin-subtitle,

@@ -195,6 +195,13 @@ The native `scrollbar-width` / `scrollbar-color` properties are **deliberately
 not set** — setting them makes Chrome paint its own buttons over the rail. Do not
 add them.
 
+Exception: the two side columns of the shell (`.col-source`, `.col-controls`)
+suppress the rail entirely with `::-webkit-scrollbar { width: 0; height: 0 }`,
+because a 5px accent line drawn against the panel edge read as a second border
+belonging to the wrong card. The scroll itself stays (wheel, trackpad, keyboard);
+only the paint is gone. They also carry `overflow-x: hidden` — nothing in a side
+column is meant to be reached by scrolling sideways.
+
 ### 2.10 Cursors
 
 Four cursor tokens, drawn as inline SVG data URIs, one family: light shell
@@ -451,7 +458,9 @@ the viewport — and `#resCard` clips its children anyway: those three open
 **downward**, right-aligned to the button.
 `#btnDlFolder` sits at the right end of `.res-footer`, inside `#resCard`, which
 clips its children: its label is right-aligned to the button for the same
-reason.
+reason. `#btnFilterToggle` (the caret of the 280px settings column) is anchored
+the same way: centered, half of `collapse title filter` landed outside the column
+and turned it into a sideways scroller.
 
 ### 5.9 Modal (`showCustomModal`)
 
