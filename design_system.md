@@ -461,11 +461,12 @@ uppercase `0.62rem` on `--primary` with `--primary-ink` text, and `::before`
 draws a 5px rotated square as the caret. It appears on `:hover` **and**
 `:focus-visible`, so keyboard users get it too. In `#trackToolbar` the first and
 last switch anchor their label inward instead of centering, so it never leaves
-the panel edge. `#btnAdminToggle`, `#btnAdminClose`, `#btnExpand` and
-`#btnFilterToggle` sit against a panel edge (header, drawer head, results head,
-title filter head), where a tooltip above the button would leave the viewport or
-be clipped by the panel — `#resCard` clips its children too: those four open
-**downward**, right-aligned to the button.
+the panel edge. `#btnAdminToggle`, `#btnAdminClose` and `#btnExpand` sit against a
+panel edge (header, drawer head, results head), where a tooltip above the button
+would leave the viewport or be clipped by `#resCard`: those three open
+**downward**, right-aligned to the button. The plate carets (`#btnFilterToggle`,
+`#btnAgentToggle`) carry **no** `data-tip` at all — `aria-expanded` plus the caret
+direction already say the state, and the label only covered the plate content.
 `#btnDlFolder` sits at the right end of `.res-footer`, inside `#resCard`, which
 clips its children: its label is right-aligned to the button for the same
 reason. `#btnOwnedView` in playlist tools opens upward but right-aligned:

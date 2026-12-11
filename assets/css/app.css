@@ -132,13 +132,13 @@
 
 /* switches that sit against a panel edge would push the shared tooltip outside
    that panel: off the viewport at the top edge (header gear, drawer close, expand
-   switch), or clipped by the scrolling side column for the title filter caret.
-   Those open downward, anchored to the right edge of the button instead of
-   centering. */
+   switch), or clipped by #resCard. Those open downward, anchored to the right
+   edge of the button instead of centering.
+   The plate carets carry no tooltip at all: the glyph and aria-expanded already
+   say the state, and a label there was only in the way. */
 #btnAdminToggle::after,
 #btnAdminClose::after,
-#btnExpand::after,
-#btnFilterToggle::after {
+#btnExpand::after {
   top: calc(100% + 7px);
   bottom: auto;
   left: auto;
@@ -148,8 +148,7 @@
 }
 #btnAdminToggle::before,
 #btnAdminClose::before,
-#btnExpand::before,
-#btnFilterToggle::before {
+#btnExpand::before {
   top: calc(100% + 2px);
   bottom: auto;
   left: auto;
@@ -161,17 +160,13 @@
 #btnAdminClose:hover::after,
 #btnAdminClose:focus-visible::after,
 #btnExpand:hover::after,
-#btnExpand:focus-visible::after,
-#btnFilterToggle:hover::after,
-#btnFilterToggle:focus-visible::after { transform: translate(0, 0) scale(1); }
+#btnExpand:focus-visible::after { transform: translate(0, 0) scale(1); }
 #btnAdminToggle:hover::before,
 #btnAdminToggle:focus-visible::before,
 #btnAdminClose:hover::before,
 #btnAdminClose:focus-visible::before,
 #btnExpand:hover::before,
-#btnExpand:focus-visible::before,
-#btnFilterToggle:hover::before,
-#btnFilterToggle:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
+#btnExpand:focus-visible::before { transform: translate(0, 0) rotate(45deg); }
 
 /* ---- layout: three zones ---------------------------------------------
    source (load the playlist) | results (the actual work) | settings
